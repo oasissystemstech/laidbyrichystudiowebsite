@@ -1,0 +1,6 @@
+{
+  "name": "Laidby Richy Studio",
+  "description": "Official beauty salon, hair and wig artistry, and beauty training school website and content management system in Weija Tetegu, Greater Accra, Ghana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

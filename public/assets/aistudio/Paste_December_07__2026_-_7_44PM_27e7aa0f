@@ -1,0 +1,682 @@
+MASTER WEBSITE DEVELOPMENT PROMPT
+LAIDBY RICHY STUDIO – OFFICIAL WEBSITE & CONTENT MANAGEMENT SYSTEM
+PROJECT OVERVIEW
+Design and develop a complete, elegant, modern and fully responsive website for Laidby Richy Studio, a beauty salon and professional beauty training establishment located at Weija Tetegu, Greater Accra, Ghana.
+The project consists of TWO integrated applications:
+1.	Public-facing website: A professionally designed website showcasing the salon, services, beauty training school, photo gallery, TikTok videos and contact information.
+2.	Private Admin Dashboard (CMS): A secure content management system that allows authorised administrators to manage, edit, update, upload and maintain the entire public website without writing code.
+The website must be professionally art-directed. Avoid generic AI-generated website designs and predictable templates.
+Think like a senior UI/UX designer, creative director, full-stack developer and CMS architect working together on a premium beauty brand.
+________________________________________
+1. BUSINESS INFORMATION AND BRAND IDENTITY
+Business Name: Laidby Richy Studio
+Business Location: Weija Tetegu, Greater Accra, Ghana.
+Telephone: 0541410773
+WhatsApp: +233541410773
+Official social media profiles
+Instagram:
+https://www.instagram.com/laidby_richybeautystudio?fqnt=MXN6b2MwMWU4eHdpbA==
+TikTok:
+https://www.tiktok.com/@laidbyrichystudio?_r=1&_t=ZS-9ByNynGzcGN
+Snapchat username: richys_bstudio
+Use the exact supplied social media URLs. Do not substitute them with invented links.
+The official logo will be supplied as an image asset. Use the supplied logo without redesigning, distorting, cropping or changing its colours.
+Approved brand identity
+•	Hot Pink: #F000A8
+•	Light Blue: #91D8F5
+•	Charcoal: #29292E
+•	White: #FFFFFF
+•	Soft Grey: #F5F5F7
+White should remain the dominant background, with pink and light blue providing distinctive brand accents.
+The website must complement the official logo.
+________________________________________
+2. CREATIVE AND DESIGN DIRECTION
+Create an elegant beauty-industry website with a natural, authentic and professionally designed appearance.
+The design should communicate:
+•	Beauty and sophistication.
+•	Creativity and artistry.
+•	Professionalism.
+•	Confidence and feminine elegance.
+•	A welcoming salon experience.
+Avoid generic AI website aesthetics.
+Do not:
+•	Use repetitive three-column rounded cards.
+•	Make every section look identical.
+•	Overuse gradients or glassmorphism.
+•	Use excessive pill-shaped buttons.
+•	Fill sections with unnecessary icons.
+•	Use generic stock-template layouts.
+•	Use excessive animations.
+•	Generate generic business copy.
+•	Use unnecessary decorative elements.
+Instead:
+•	Use carefully composed editorial layouts.
+•	Combine different section structures.
+•	Introduce asymmetric image and text arrangements.
+•	Use elegant typography and deliberate negative space.
+•	Incorporate beautiful, high-quality photography.
+•	Create natural transitions between sections.
+•	Establish a distinctive visual rhythm throughout the website.
+The finished product should look like a real beauty brand's professionally commissioned website.
+________________________________________
+3. PUBLIC WEBSITE STRUCTURE
+Develop a polished, responsive single-page website with the following sections.
+A. HEADER AND NAVIGATION
+Include:
+•	Official Laidby Richy Studio logo.
+•	Home.
+•	About.
+•	Services.
+•	Training.
+•	Gallery.
+•	Videos.
+•	Contact.
+•	Book Appointment CTA.
+Implement:
+•	Responsive sticky navigation.
+•	Subtle background transition when scrolling.
+•	Smooth section navigation.
+•	Well-designed collapsible mobile menu.
+The header should be elegant, uncluttered and consistent with the brand.
+B. HERO SECTION
+This is the most important visual section.
+Headline:
+"Your Beauty. Your Style. Your Confidence."
+Supporting text:
+"Where beauty meets artistry. Discover professional hair, makeup and beauty services designed to bring out your best."
+Primary CTA: Book an Appointment.
+Secondary CTA: Explore Our Services.
+Use a stunning professional beauty photograph featuring an elegant hairstyle, makeup artistry or a beautiful salon transformation.
+Create an impactful composition with balanced typography, photography and whitespace.
+Avoid generic hero templates.
+C. ABOUT LAIDBY RICHY STUDIO
+Section heading:
+"Beauty Is An Art. Let Us Create Yours."
+Suggested introduction:
+"Welcome to Laidby Richy Studio, your beauty destination at Weija Tetegu. We bring together creativity, professional beauty services and a passion for helping every client look and feel their best.
+From hair transformations and flawless makeup to nails, lashes and brows, we offer a range of beauty services designed to celebrate your individual style.
+Whether you are preparing for a special occasion, refreshing your look or learning a new beauty skill, Laidby Richy Studio welcomes you."
+Use an editorial image-and-text arrangement.
+D. OUR SERVICES
+Section heading:
+"Everything Beauty, All In One Place."
+Supporting text:
+"Explore our range of beauty services, carefully presented to help you find the perfect treatment and style."
+Organise services into:
+MAKEUP & BEAUTY
+•	Professional Makeup.
+•	Nail Services.
+•	Lash Extensions.
+•	Semi-Permanent Brows.
+HAIR & WIG SERVICES
+•	Frontal Installation.
+•	Wig Making.
+•	Glueless Customization.
+•	Hair Revamp & Treatment.
+•	Hair Ventilation.
+HAIR STYLING
+•	Braiding Services.
+•	Sew-In Services.
+Use a mixture of editorial image blocks, typography and subtle separators rather than repeating identical cards.
+All services must be dynamically manageable through the admin dashboard.
+E. BEAUTY TRAINING SCHOOL
+Section heading:
+"Turn Your Passion For Beauty Into A Skill."
+Supporting text:
+"Take your interest in beauty further. Laidby Richy Studio also offers professional beauty training for individuals looking to develop their creativity and practical skills in the beauty industry."
+CTA: Enquire About Training.
+Give this section its own visual identity within the overall website.
+Use professional beauty training and practical learning photography.
+Do not invent course durations, qualifications, accreditation, fees or training schedules.
+F. GALLERY – OUR WORK
+Section heading:
+"A Glimpse Of Our Artistry."
+Create an elegant masonry or editorial image gallery featuring:
+•	Makeup transformations.
+•	Frontal installations.
+•	Wig styling.
+•	Braiding.
+•	Nail designs.
+•	Lash extensions.
+•	Beauty transformations.
+Implement:
+•	Interactive image lightbox.
+•	Image categorisation.
+•	Smooth hover effects.
+•	Responsive gallery layout.
+•	Dynamic image loading.
+All gallery images must be manageable through the admin dashboard.
+Use suitable photography placeholders until actual salon photographs are uploaded.
+Do not present stock photography as actual work completed by the business.
+G. TIKTOK VIDEO SHOWCASE – NEW HOMEPAGE SECTION
+This is an important new feature of the website.
+Create a visually engaging video section on the homepage to showcase Laidby Richy Studio's TikTok content.
+The objective is to bring the salon's social media personality and real beauty work directly onto the website.
+Section heading:
+"Watch The Beauty Come To Life."
+Supporting text:
+"Get inspired by our latest beauty transformations, hairstyles, makeup artistry and behind-the-scenes moments. Explore what is happening at Laidby Richy Studio."
+Official TikTok profile:
+https://www.tiktok.com/@laidbyrichystudio?_r=1&_t=ZS-9ByNynGzcGN
+Video presentation
+Create a premium, visually appealing video showcase.
+Requirements:
+1.	Display multiple TikTok videos in a responsive layout.
+2.	Use portrait-oriented video presentation where appropriate.
+3.	Preserve the original aspect ratio of TikTok content.
+4.	Support embedded TikTok videos using their official embed functionality.
+5.	Allow visitors to watch videos directly on the website.
+6.	Include a clear option to view the original video on TikTok.
+7.	Include a prominent "Follow Us on TikTok" CTA.
+8.	Ensure the video section works properly on mobile, tablet and desktop.
+9.	Use lazy loading to avoid slowing down the homepage.
+10.	Maintain consistent spacing and visual styling with the overall brand.
+Video management
+The videos must not be hardcoded into the website.
+The admin dashboard must allow authorised administrators to:
+•	Add a TikTok video using its URL.
+•	Edit an existing video URL.
+•	Add a video title.
+•	Add an optional short description.
+•	Upload or select a thumbnail where needed.
+•	Preview the video before publishing.
+•	Publish or unpublish videos.
+•	Delete videos.
+•	Reorder videos.
+•	Mark videos as featured.
+•	Control which videos appear on the homepage.
+Each video record should include:
+•	Video title.
+•	TikTok URL.
+•	TikTok video ID where extractable.
+•	Thumbnail image, where available.
+•	Description.
+•	Display order.
+•	Featured status.
+•	Published status.
+•	Date added.
+Technical video integration
+Use TikTok's official embed mechanism.
+Where possible, use TikTok's official embed/player functionality to display videos.
+Do not assume that simply having the TikTok profile URL provides unrestricted access to all video content.
+For the initial implementation, administrators should be able to add individual TikTok video URLs through the dashboard.
+Extract video identifiers from valid TikTok URLs and generate the appropriate embed presentation.
+Do not attempt to bypass TikTok access restrictions or scrape private content.
+If a video cannot be embedded, display its thumbnail and provide a functional link to open the original TikTok video.
+Do not automatically download and rehost TikTok videos without appropriate authorisation.
+Homepage placement
+Position the TikTok showcase after the main services section and before the main gallery, unless the final visual composition benefits from a different arrangement.
+The section should feel like a natural part of the website, not an externally attached social media widget.
+H. CONTACT AND APPOINTMENT SECTION
+Headline:
+"Ready For Your Next Beauty Experience?"
+Supporting text:
+"We would love to hear from you. Get in touch with Laidby Richy Studio to make an appointment or enquire about our services and beauty training."
+Display:
+Location: Weija Tetegu, Greater Accra, Ghana.
+Telephone: 0541410773.
+WhatsApp: +233541410773.
+Include:
+•	Click-to-call functionality.
+•	WhatsApp appointment button.
+•	Instagram link.
+•	TikTok link.
+•	Snapchat username/link.
+•	Configurable map embed.
+Do not invent an exact street address or map coordinates.
+I. FOOTER
+Include:
+•	Official logo.
+•	Short business introduction.
+•	Quick navigation links.
+•	Telephone number.
+•	Location.
+•	Social media links.
+•	Copyright information.
+Suggested footer statement:
+"Beauty, creativity and confidence — all in one place."
+Ensure social media links are functional.
+________________________________________
+4. WHATSAPP INTEGRATION
+WhatsApp destination:
+https://wa.me/233541410773
+Appointment enquiry message:
+"Hello Laidby Richy Studio, I would like to enquire about booking an appointment. Kindly share more information."
+Training enquiry message:
+"Hello Laidby Richy Studio, I am interested in your Beauty Training School. Kindly provide more information."
+Create a floating WhatsApp button accessible throughout the public website.
+Allow administrators to update the WhatsApp number and enquiry messages through the dashboard.
+________________________________________
+5. ADMIN DASHBOARD – CONTENT MANAGEMENT SYSTEM
+Build a complete, secure and professionally designed administration dashboard.
+Admin route:
+/admin
+The dashboard must be fully functional and connected to the backend.
+A. ADMIN AUTHENTICATION
+Implement:
+•	Secure administrator login.
+•	Email and password authentication.
+•	Password reset functionality.
+•	Protected routes.
+•	Secure session management.
+•	Logout.
+•	Role-based access control.
+•	No public administrator registration.
+Use Supabase Authentication.
+Create the initial administrator through a secure setup process. Never hardcode administrator credentials.
+B. DASHBOARD OVERVIEW
+Display:
+•	Total published website pages.
+•	Total services.
+•	Total gallery images.
+•	Total TikTok videos.
+•	Total media assets.
+•	Recent administrative activities.
+•	Website content status.
+Provide quick actions:
+•	Edit Homepage.
+•	Add New Service.
+•	Upload Images.
+•	Manage Gallery.
+•	Manage TikTok Videos.
+•	Edit Contact Information.
+C. WEBSITE PAGE MANAGEMENT
+Create management modules for:
+1.	Homepage.
+2.	About Us.
+3.	Services.
+4.	Beauty Training School.
+5.	Gallery.
+6.	Videos.
+7.	Contact Us.
+Allow administrators to:
+•	Edit headings and descriptions.
+•	Edit paragraphs.
+•	Change section images.
+•	Upload and replace images.
+•	Enable or disable sections.
+•	Change CTA labels and destinations.
+•	Reorder content sections where appropriate.
+•	Save drafts.
+•	Preview changes.
+•	Publish or unpublish content.
+Published changes must automatically appear on the public website without redeployment.
+D. SERVICE MANAGEMENT
+Allow administrators to:
+•	Add services.
+•	Edit services.
+•	Delete services.
+•	Upload service images.
+•	Edit descriptions.
+•	Assign categories.
+•	Reorder services.
+•	Enable or disable services.
+•	Publish or unpublish services.
+Initial categories:
+•	Makeup & Beauty.
+•	Hair & Wig Services.
+•	Hair Styling.
+Allow additional categories to be created.
+Each service should include:
+•	Service name.
+•	Category.
+•	Description.
+•	Featured image.
+•	Optional price.
+•	Display status.
+•	Display order.
+Prices should only appear publicly when explicitly added and published by an administrator.
+E. GALLERY AND MEDIA MANAGEMENT
+Create a complete media library.
+Allow administrators to:
+•	Upload individual images.
+•	Upload multiple images.
+•	Replace existing images.
+•	Delete images.
+•	Preview images.
+•	Add image titles and descriptions.
+•	Categorise images.
+•	Mark featured images.
+•	Control visibility.
+•	Reorder images.
+Gallery categories:
+•	Makeup.
+•	Hair.
+•	Wigs.
+•	Braiding.
+•	Nails.
+•	Lashes.
+•	Brows.
+Support JPG, JPEG, PNG and WebP.
+Implement image optimisation and compression.
+The public gallery must retrieve published images dynamically.
+F. TIKTOK VIDEO MANAGEMENT
+Create a dedicated TikTok Video Management module.
+Administrators must be able to:
+•	Add TikTok videos through URLs.
+•	Edit video information.
+•	Remove videos.
+•	Publish or unpublish videos.
+•	Preview videos.
+•	Set video thumbnails.
+•	Add descriptions.
+•	Reorder videos.
+•	Feature selected videos on the homepage.
+•	Control homepage visibility.
+Provide an easy-to-use video management interface.
+Show an embedded preview where possible.
+Validate TikTok URLs before saving.
+Ensure that video changes made in the dashboard are reflected automatically on the public website.
+The official TikTok profile link must also be editable through the social media settings.
+G. BRAND AND WEBSITE SETTINGS
+Allow administrators to manage:
+Business information
+•	Business name.
+•	Description.
+•	Telephone.
+•	WhatsApp.
+•	Location.
+•	Optional email address.
+Social media
+•	Instagram URL.
+•	TikTok URL.
+•	Snapchat URL.
+•	Additional social media profiles.
+Prepopulate the settings with the supplied official Instagram and TikTok URLs.
+Branding
+•	Main logo.
+•	Alternative logo.
+•	Favicon.
+•	Brand colours.
+Website settings
+•	Website title.
+•	Meta description.
+•	SEO keywords.
+•	Social sharing image.
+•	Footer description.
+•	Copyright information.
+Contact settings
+•	WhatsApp appointment message.
+•	Training enquiry message.
+•	Map embed URL.
+H. BEAUTY TRAINING MANAGEMENT
+Allow administrators to:
+•	Edit training introduction.
+•	Change headings.
+•	Upload training photographs.
+•	Add training programmes.
+•	Edit programme descriptions.
+•	Manage programme visibility.
+•	Update enquiry messages.
+Do not automatically publish unverified information.
+I. HOMEPAGE MANAGEMENT
+Provide convenient homepage controls.
+Administrators should be able to:
+•	Change hero headline.
+•	Change supporting text.
+•	Replace hero image.
+•	Change CTA labels and links.
+•	Edit About preview.
+•	Select featured services.
+•	Select featured gallery images.
+•	Select featured TikTok videos.
+•	Control video section visibility.
+•	Edit training preview.
+•	Enable or disable sections.
+The homepage must retrieve its content dynamically.
+J. CONTENT PREVIEW AND PUBLISHING
+Implement:
+•	Save as draft.
+•	Preview unpublished content.
+•	Publish.
+•	Unpublish.
+•	Confirm before deletion.
+Maintain basic activity records showing who modified content and when.
+Do not expose unpublished content to public visitors.
+K. ADMINISTRATOR MANAGEMENT
+Allow authorised super-administrators to:
+•	Add administrator accounts.
+•	Assign roles.
+•	Change permissions.
+•	Disable administrator access.
+•	View activity logs.
+Roles:
+Super Administrator: Full access to all modules and administrator management.
+Content Administrator: Can manage pages, services, images, gallery, TikTok videos, training content and business information, but cannot manage administrator accounts or security settings.
+Enforce permissions on the backend, not just by hiding interface elements.
+________________________________________
+6. TECHNICAL ARCHITECTURE
+Frontend
+•	React.
+•	TypeScript.
+•	Vite.
+•	Tailwind CSS.
+•	Lucide React icons.
+Backend
+•	Supabase.
+•	PostgreSQL database.
+•	Supabase Authentication.
+•	Supabase Storage.
+Deployment
+•	Vercel.
+•	GitHub.
+The public website and admin dashboard must be integrated into the same application with separate public and protected routes.
+DATABASE DESIGN
+Create a properly structured database.
+Suggested tables:
+1.	site_settings
+2.	pages
+3.	services
+4.	service_categories
+5.	gallery_images
+6.	media_library
+7.	training_programs
+8.	tiktok_videos
+9.	admin_profiles
+10.	activity_logs
+The tiktok_videos table should include:
+•	id
+•	title
+•	description
+•	video_url
+•	video_id
+•	thumbnail_url
+•	is_featured
+•	is_published
+•	display_order
+•	created_at
+•	updated_at
+Use appropriate relationships, timestamps, constraints and indexes.
+STORAGE MANAGEMENT
+Create organised Supabase Storage buckets for:
+•	Brand assets.
+•	Website images.
+•	Service images.
+•	Gallery images.
+•	Training images.
+•	Video thumbnails.
+Implement secure upload policies and appropriate public-read permissions for published website assets.
+SECURITY REQUIREMENTS
+Implement:
+•	Supabase Row Level Security.
+•	Secure authentication.
+•	Backend permission checks.
+•	Role-based access.
+•	Protected database operations.
+•	Secure file upload policies.
+•	Input validation.
+•	File type and size validation.
+•	Environment variables.
+•	No exposed service-role keys.
+•	No hardcoded passwords or secrets.
+Public visitors should only be able to read published website content.
+Only authorised administrators may create, update, delete or publish content.
+DYNAMIC WEBSITE CONTENT
+The public website must retrieve editable content from Supabase.
+Do not hardcode editable business information, services, gallery images, TikTok videos or website settings into frontend components.
+Build reusable data-fetching functions and a centralised content layer.
+Ensure graceful handling of:
+•	Empty gallery states.
+•	Missing images.
+•	Loading states.
+•	Backend errors.
+•	Unpublished content.
+•	Videos that cannot be embedded.
+Use sensible defaults without inventing business information.
+________________________________________
+7. RESPONSIVENESS AND USER EXPERIENCE
+Both the public website and admin dashboard must be fully responsive.
+Public website:
+•	Mobile-first design.
+•	Tablet optimisation.
+•	Desktop layouts.
+•	Accessible navigation.
+•	Fast loading.
+•	Responsive TikTok embeds.
+Admin dashboard:
+•	Responsive sidebar.
+•	Mobile-friendly navigation.
+•	Functional forms.
+•	Data tables.
+•	Image previews.
+•	Video previews.
+•	Upload progress.
+•	Success and error notifications.
+•	Confirmation dialogs.
+The dashboard must be easy to use for a business owner without technical experience.
+________________________________________
+8. SEO AND PERFORMANCE
+Implement:
+•	SEO-friendly page titles.
+•	Meta descriptions.
+•	Open Graph metadata.
+•	Local business structured data.
+•	Semantic HTML.
+•	Image alt text.
+•	Optimised images.
+•	Lazy loading.
+•	Good Core Web Vitals.
+•	Appropriate caching.
+Target relevant searches:
+•	Beauty salon in Weija.
+•	Makeup artist in Weija.
+•	Wig installation in Weija.
+•	Wig making in Accra.
+•	Hair and beauty services in Accra.
+•	Beauty training in Greater Accra.
+Use natural keywords without keyword stuffing.
+Include the official Instagram and TikTok profile URLs in the relevant social metadata and website links where appropriate.
+________________________________________
+9. ANIMATIONS AND INTERACTIONS
+Use subtle and intentional animations:
+•	Gentle section reveals.
+•	Smooth scrolling.
+•	Refined image hover effects.
+•	Elegant button transitions.
+•	Lightweight gallery lightbox.
+•	Subtle video section interactions.
+Avoid excessive motion and distracting effects.
+Respect reduced-motion accessibility preferences.
+________________________________________
+10. DEVELOPMENT PHASES
+Implement the project in clearly defined phases.
+PHASE 1 – PROJECT FOUNDATION
+•	React, TypeScript and Vite.
+•	Tailwind CSS.
+•	Brand design system.
+•	GitHub repository.
+•	Supabase configuration.
+•	Database structure.
+•	Environment variables.
+PHASE 2 – PUBLIC WEBSITE
+•	Complete website layout.
+•	Responsive navigation.
+•	All public sections.
+•	Logo and brand integration.
+•	WhatsApp and telephone functionality.
+•	Dynamic content retrieval.
+PHASE 3 – ADMIN AUTHENTICATION
+•	Secure authentication.
+•	Protected routes.
+•	Dashboard overview.
+•	Administrator roles.
+•	Access control.
+PHASE 4 – CONTENT MANAGEMENT
+•	Page management.
+•	Homepage editor.
+•	Service management.
+•	Gallery management.
+•	Media library.
+•	TikTok video management.
+•	Training management.
+•	Business settings.
+•	SEO management.
+•	Publishing workflow.
+PHASE 5 – BACKEND AND STORAGE
+•	Connect all modules to Supabase.
+•	CRUD operations.
+•	Storage buckets.
+•	Image uploads and replacements.
+•	TikTok video records.
+•	Row Level Security.
+•	Data persistence.
+PHASE 6 – TESTING
+Test:
+•	Administrator login and logout.
+•	Protected routes.
+•	Page editing.
+•	Service creation and deletion.
+•	Image uploading and replacement.
+•	Gallery management.
+•	TikTok URL validation.
+•	TikTok video embedding.
+•	Video publishing and unpublishing.
+•	Video ordering and featured selection.
+•	Homepage video updates.
+•	Social media links.
+•	Public content updates.
+•	Mobile responsiveness.
+•	WhatsApp functionality.
+•	Database security.
+PHASE 7 – DEPLOYMENT
+•	Configure Vercel.
+•	Connect GitHub.
+•	Configure production environment variables.
+•	Apply database migrations.
+•	Verify storage permissions.
+•	Test live website.
+•	Test admin dashboard.
+•	Test content updates.
+•	Test TikTok video embeds on mobile and desktop.
+________________________________________
+11. FINAL ACCEPTANCE CRITERIA
+The project is not complete until:
+1.	The public website is fully operational.
+2.	The brand identity is implemented consistently.
+3.	All business services are represented.
+4.	The Beauty Training School has its own section.
+5.	WhatsApp and telephone integrations work.
+6.	The gallery is dynamically managed.
+7.	The homepage contains a functional TikTok video showcase.
+8.	TikTok videos can be added and managed through the dashboard.
+9.	The supplied Instagram and TikTok links are correctly integrated.
+10.	The admin dashboard is fully functional.
+11.	Administrators can manage all public website sections.
+12.	Images can be uploaded, replaced and deleted.
+13.	Content can be saved, previewed and published.
+14.	Published updates automatically appear without redeployment.
+15.	Security and administrator permissions are properly enforced.
+16.	Both applications work across mobile, tablet and desktop.
+17.	The deployed website and dashboard have been tested successfully.
+________________________________________
+12. FINAL DEVELOPMENT INSTRUCTION
+Do not build a dashboard that merely looks functional.
+Every button, form, upload action, video management feature, publishing control and management module must be connected to actual backend functionality.
+Do not use mock data as a substitute for persistent database operations.
+Do not skip security implementation.
+Build clean, modular and maintainable code.
+Preserve the approved creative direction: a naturally designed, visually distinctive and professionally presented beauty brand website.
+The website should combine professional beauty presentation, authentic salon content, engaging TikTok videos and a self-manageable CMS.
+The final product must be a complete website and content management system that Laidby Richy Studio can operate and maintain independently without requiring a developer for routine updates.
+
+

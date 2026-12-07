@@ -1,0 +1,173 @@
+import type { BusinessDayHours, PublicSitePayload, ServiceItem, SiteSettings } from '../types/cms';
+
+export async function fetchPublicSite(): Promise<PublicSitePayload> {
+  const res = await fetch('/api/public/site', {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error('Unable to load studio content right now.');
+  }
+  return res.json() as Promise<PublicSitePayload>;
+}
+
+export async function fetchAdminPreview(token: string): Promise<PublicSitePayload> {
+  const res = await fetch('/api/admin/preview', {
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!res.ok) {
+    throw new Error('Unable to load preview content.');
+  }
+  return res.json() as Promise<PublicSitePayload>;
+}
+
+export async function adminFetch<T>(
+  path: string,
+  token: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const headers = new Headers(options.headers || {});
+  headers.set('Authorization', `Bearer ${token}`);
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const res = await fetch(path, { ...options, headers });
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export function buildWhatsAppUrl(rawPhone: string, message: string): string {
+  const digits = rawPhone.replace(/[^\d]/g, '');
+  const encoded = encodeURIComponent(message || '');
+  return `https://wa.me/${digits}${encoded ? `?text=${encoded}` : ''}`;
+}
+
+export function buildServiceWhatsAppUrl(
+  settings: SiteSettings,
+  serviceOrName: ServiceItem | string,
+  customMessage?: string
+): string {
+  const serviceName = typeof serviceOrName === 'string' ? serviceOrName : serviceOrName.name;
+  const serviceSpecific =
+    (typeof serviceOrName !== 'string' ? serviceOrName.whatsappMessage : customMessage)?.trim() || '';
+
+  if (serviceSpecific) {
+    return buildWhatsAppUrl(settings.whatsapp, serviceSpecific);
+  }
+
+  const template =
+    settings.whatsappServiceTemplate?.trim() ||
+    'Hello Laidby Richy Studio, I am interested in booking your {service} service. Kindly share your availability and booking information.';
+  const message = template.includes('{service}')
+    ? template.replace(/\{service\}/g, serviceName)
+    : `${template} (${serviceName})`;
+  return buildWhatsAppUrl(settings.whatsapp, message);
+}
+
+export function buildStyleWhatsAppUrl(settings: SiteSettings, styleName: string): string {
+  const template =
+    settings.whatsappStyleTemplate?.trim() ||
+    'Hello Laidby Richy Studio, I saw the {style} in your Trending Styles section and would love to enquire about getting this look.';
+  const message = template.includes('{style}')
+    ? template.replace(/\{style\}/g, styleName)
+    : `${template} (${styleName})`;
+  return buildWhatsAppUrl(settings.whatsapp, message);
+}
+
+export function buildTelUrl(rawPhone: string): string {
+  return `tel:${rawPhone.replace(/[^\d+]/g, '')}`;
+}
+
+export function buildSnapchatUrl(usernameOrUrl: string): string {
+  const trimmed = usernameOrUrl.trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  const cleanHandle = trimmed.replace(/^@/, '');
+  return `https://www.snapchat.com/add/${encodeURIComponent(cleanHandle)}`;
+}
+
+export function getSafeExternalUrl(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function formatBusinessHoursSummary(
+  hours?: BusinessDayHours[]
+): { label: string; value: string; isClosed: boolean }[] {
+  const list =
+    hours && hours.length > 0
+      ? hours
+      : [
+          { day: 'Monday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
+          { day: 'Tuesday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
+          { day: 'Wednesday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
+          { day: 'Thursday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
+          { day: 'Friday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
+          { day: 'Saturday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
+          { day: 'Sunday', isClosed: false, openTime: '1:00 PM', closeTime: '8:00 PM' },
+        ];
+
+  const groups: {
+    startDay: string;
+    endDay: string;
+    isClosed: boolean;
+    openTime: string;
+    closeTime: string;
+  }[] = [];
+
+  for (const item of list) {
+    const prev = groups[groups.length - 1];
+    const sameStatus =
+      prev &&
+      prev.isClosed === item.isClosed &&
+      (item.isClosed || (prev.openTime === item.openTime && prev.closeTime === item.closeTime));
+    if (sameStatus && prev) {
+      prev.endDay = item.day;
+    } else {
+      groups.push({
+        startDay: item.day,
+        endDay: item.day,
+        isClosed: item.isClosed,
+        openTime: item.openTime,
+        closeTime: item.closeTime,
+      });
+    }
+  }
+
+  return groups.map((g) => ({
+    label: g.startDay === g.endDay ? g.startDay : `${g.startDay} – ${g.endDay}`,
+    value: g.isClosed ? 'Closed' : `${g.openTime} – ${g.closeTime}`,
+    isClosed: g.isClosed,
+  }));
+}
+
+export function resolveCtaHref(
+  link: string,
+  whatsappNumber: string,
+  appointmentMsg: string,
+  trainingMsg: string
+): string {
+  if (link === 'whatsapp-appointment') {
+    return buildWhatsAppUrl(whatsappNumber, appointmentMsg);
+  }
+  if (link === 'whatsapp-training') {
+    return buildWhatsAppUrl(whatsappNumber, trainingMsg);
+  }
+  if (link === '#services') return '/services';
+  if (link === '#about') return '/about';
+  if (link === '#training') return '/training';
+  if (link === '#gallery') return '/gallery';
+  if (link === '#videos') return '/videos';
+  if (link === '#contact') return '/contact';
+  return link || '/contact';
+}
