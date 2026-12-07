@@ -16,9 +16,13 @@ export async function fetchPublicSite(): Promise<PublicSitePayload> {
   }
 
   if (supabase) {
-    const payload = await fetchPublicSiteWithClient(supabase);
-    if (payload) {
-      return payload;
+    try {
+      const payload = await fetchPublicSiteWithClient(supabase);
+      if (payload) {
+        return payload;
+      }
+    } catch {
+      // Fall through to standard error below
     }
   }
 
