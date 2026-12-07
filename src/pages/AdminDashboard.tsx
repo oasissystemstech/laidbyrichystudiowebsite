@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ExternalLink,
@@ -62,11 +62,17 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function AdminDashboard() {
-  const { token, admin, loading, logout } = useAuth();
+  const { token, admin, loading, refreshStatus, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
   const [focusSlug, setFocusSlug] = useState<string | undefined>(undefined);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!token) {
+      refreshStatus();
+    }
+  }, [token, refreshStatus]);
 
   const notify = useCallback((msg: string, isError = false) => {
     setToast({ msg, isError });

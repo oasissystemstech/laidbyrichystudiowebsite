@@ -24,25 +24,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Token stays strictly in React memory for security
   const [token, setToken] = useState<string | null>(null);
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() =>
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
+  );
   const [needsSetup, setNeedsSetup] = useState(false);
   const [requiresSetupKey, setRequiresSetupKey] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/auth/status');
-      if (res.ok) {
+      const res = await fetch('/api/admin/auth/status', {
+        headers: { Accept: 'application/json' },
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as { needsSetup: boolean; requiresSetupKey: boolean };
         setNeedsSetup(data.needsSetup);
         setRequiresSetupKey(data.requiresSetupKey);
       }
+    } catch {
+      // Backend auth service unavailable in static preview mode
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshStatus();
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      refreshStatus();
+    }
   }, [refreshStatus]);
 
   const login = useCallback(async (email: string, password: string) => {

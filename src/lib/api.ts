@@ -1,13 +1,28 @@
 import type { BusinessDayHours, PublicSitePayload, ServiceItem, SiteSettings } from '../types/cms';
+import { supabase } from './supabase';
+import { fetchPublicSiteWithClient } from './supabasePublic';
 
 export async function fetchPublicSite(): Promise<PublicSitePayload> {
-  const res = await fetch('/api/public/site', {
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) {
-    throw new Error('Unable to load studio content right now.');
+  try {
+    const res = await fetch('/api/public/site', {
+      headers: { Accept: 'application/json' },
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      return (await res.json()) as PublicSitePayload;
+    }
+  } catch {
+    // Fall through to direct Supabase fallback when API server is unavailable
   }
-  return res.json() as Promise<PublicSitePayload>;
+
+  if (supabase) {
+    const payload = await fetchPublicSiteWithClient(supabase);
+    if (payload) {
+      return payload;
+    }
+  }
+
+  throw new Error('Unable to load studio content right now.');
 }
 
 export async function fetchAdminPreview(token: string): Promise<PublicSitePayload> {
