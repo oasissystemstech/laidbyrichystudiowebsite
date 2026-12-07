@@ -4,7 +4,7 @@ import { ArrowLeft, KeyRound, Lock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export function AdminLogin() {
-  const { needsSetup, requiresSetupKey, login, setupFirstAdmin } = useAuth();
+  const { needsSetup, requiresSetupKey, backendUnavailable, login, setupFirstAdmin } = useAuth();
   const [mode, setMode] = useState<'login' | 'reset'>('login');
 
   const [email, setEmail] = useState('');
@@ -105,6 +105,12 @@ export function AdminLogin() {
                 : 'Sign in with your authorized studio administrator email and password.'}
             </p>
           </div>
+
+          {backendUnavailable && (
+            <div className="mb-5 p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+              The Admin CMS API is not running on this static host. Please open the full-stack studio app URL to sign in and manage content.
+            </div>
+          )}
 
           {error && (
             <div className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">

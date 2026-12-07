@@ -7,6 +7,7 @@ interface AuthContextValue {
   loading: boolean;
   needsSetup: boolean;
   requiresSetupKey: boolean;
+  backendUnavailable: boolean;
   refreshStatus: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   setupFirstAdmin: (payload: {
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   const [needsSetup, setNeedsSetup] = useState(false);
   const [requiresSetupKey, setRequiresSetupKey] = useState(false);
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -40,9 +42,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const data = (await res.json()) as { needsSetup: boolean; requiresSetupKey: boolean };
         setNeedsSetup(data.needsSetup);
         setRequiresSetupKey(data.requiresSetupKey);
+        setBackendUnavailable(false);
+      } else {
+        setBackendUnavailable(true);
       }
     } catch {
-      // Backend auth service unavailable in static preview mode
+      setBackendUnavailable(true);
     } finally {
       setLoading(false);
     }
@@ -60,6 +65,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(
+        'Admin CMS authentication API is not available on this host. Please sign in from the full-stack studio URL.'
+      );
+    }
     const data = (await res.json().catch(() => ({}))) as {
       error?: string;
       token?: string;
@@ -80,6 +91,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Admin CMS setup API is not available on this host. Please complete setup from the full-stack studio URL.'
+        );
+      }
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         token?: string;
@@ -108,6 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         needsSetup,
         requiresSetupKey,
+        backendUnavailable,
         refreshStatus,
         login,
         setupFirstAdmin,

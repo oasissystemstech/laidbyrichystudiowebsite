@@ -511,11 +511,17 @@ app.get('/api/tiktok/oembed', async (req, res) => {
 // ADMIN AUTH ROUTES
 // =========================================================================
 
+function getAdminSetupKey(): string {
+  const raw = String(process.env.ADMIN_SETUP_KEY || '').trim();
+  if (!raw || raw === 'MY_ADMIN_SETUP_KEY') return '';
+  return raw;
+}
+
 app.get('/api/admin/auth/status', (_req, res) => {
   const count = (db.prepare('SELECT COUNT(*) as c FROM admin_profiles').get() as { c: number }).c;
   res.json({
     needsSetup: count === 0,
-    requiresSetupKey: Boolean(process.env.ADMIN_SETUP_KEY),
+    requiresSetupKey: Boolean(getAdminSetupKey()),
   });
 });
 
@@ -526,7 +532,7 @@ app.post('/api/admin/auth/setup', (req, res) => {
     return;
   }
 
-  const configuredKey = process.env.ADMIN_SETUP_KEY || '';
+  const configuredKey = getAdminSetupKey();
   const { email, fullName, password, setupKey } = req.body as {
     email?: string;
     fullName?: string;
