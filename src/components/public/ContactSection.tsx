@@ -17,7 +17,8 @@ import {
   buildTelUrl,
   buildWhatsAppUrl,
   formatBusinessHoursSummary,
-  getSafeExternalUrl,
+  resolveDirectionsUrl,
+  resolveGoogleMapsEmbedUrl,
 } from '../../lib/api';
 
 interface ContactSectionProps {
@@ -31,11 +32,16 @@ export function ContactSection({ page, settings, compactPreview = false }: Conta
   const telUrl = buildTelUrl(settings.telephone);
   const snapUrl = buildSnapchatUrl(settings.snapchatUsername);
   const hoursSummary = formatBusinessHoursSummary(settings.businessHours);
-  const safeEmbedUrl =
-    settings.mapEmbedUrl && settings.mapEmbedUrl.startsWith('https://')
-      ? settings.mapEmbedUrl.trim()
-      : '';
-  const directionsUrl = getSafeExternalUrl(settings.mapUrl) || safeEmbedUrl;
+  const safeEmbedUrl = resolveGoogleMapsEmbedUrl(
+    settings.mapEmbedUrl,
+    settings.mapUrl,
+    settings.location
+  );
+  const directionsUrl = resolveDirectionsUrl(
+    settings.mapUrl,
+    settings.mapEmbedUrl,
+    settings.location
+  );
   const directionsFallbackWhatsApp = buildWhatsAppUrl(
     settings.whatsapp,
     'Hello Laidby Richy Studio, kindly share your studio Google Maps location pin for directions.'

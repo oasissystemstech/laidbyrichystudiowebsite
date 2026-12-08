@@ -2104,16 +2104,16 @@ export async function supabaseAdminFetch<T>(
       s.altLogoUrl,
       s.faviconUrl,
       s.ogImageUrl,
-      s.mapUrl,
-      s.mapEmbedUrl,
     ];
     for (const u of urlsToCheck) {
       if (u && !isSafeHttpUrl(u)) {
         throw new Error('All URLs must use http://, https://, or relative paths');
       }
     }
-    if (s.mapEmbedUrl && !s.mapEmbedUrl.startsWith('https://')) {
-      throw new Error('Google Maps Embed URL must begin with https://');
+    for (const mapField of [s.mapUrl, s.mapEmbedUrl]) {
+      if (mapField && /^(javascript|data|vbscript|ftp|file):/i.test(mapField.trim())) {
+        throw new Error('Invalid Google Maps link or GPS address');
+      }
     }
     if (s.email && s.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email.trim())) {
       throw new Error('Please provide a valid business email address');

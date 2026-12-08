@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Image as ImageIcon, Plus, Save, Trash2 } from 'lucide-react';
-import { adminFetch } from '../../../lib/api';
+import {
+  adminFetch,
+  extractMapIframeSrc,
+  isShortMapShareLink,
+  resolveDirectionsUrl,
+  resolveGoogleMapsEmbedUrl,
+} from '../../../lib/api';
 import type { BusinessDayHours, NavLinkItem, SiteSettings } from '../../../types/cms';
 import { MediaPickerModal } from '../MediaPickerModal';
-
-function extractEmbedSrc(raw: string): string {
-  const trimmed = raw.trim();
-  const match = trimmed.match(/src=["']([^"']+)["']/i);
-  return match ? match[1].trim() : trimmed;
-}
 
 const DEFAULT_HOURS_PRESET: BusinessDayHours[] = [
   { day: 'Monday', isClosed: false, openTime: '8:00 AM', closeTime: '8:00 PM' },
@@ -52,9 +52,27 @@ export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
     if (!settings) return;
     setBusy(true);
     try {
+      const rawMapUrl = (settings.mapUrl || '').trim();
+      const rawMapEmbed = extractMapIframeSrc(settings.mapEmbedUrl);
+      const normalizedMapUrl = rawMapUrl
+        ? /^https?:\/\//i.test(rawMapUrl)
+          ? rawMapUrl
+          : resolveDirectionsUrl(rawMapUrl, rawMapEmbed, settings.location)
+        : '';
+      const normalizedEmbedUrl =
+        rawMapEmbed || rawMapUrl
+          ? resolveGoogleMapsEmbedUrl(rawMapEmbed, normalizedMapUrl || rawMapUrl, settings.location)
+          : '';
+
+      const payload: SiteSettings = {
+        ...settings,
+        mapUrl: normalizedMapUrl,
+        mapEmbedUrl: normalizedEmbedUrl,
+      };
+
       const updated = await adminFetch<SiteSettings>('/api/admin/settings', token, {
         method: 'PUT',
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       setSettings(updated);
       onNotify('Brand, contact, and SEO settings saved and live.');
@@ -247,31 +265,36 @@ export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#29292E]/10">
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Official Google Maps URL (used for &ldquo;GET DIRECTIONS&rdquo; button)
+                  Official Google Maps URL or GPS Address (used for &ldquo;GET DIRECTIONS&rdquo;)
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   value={settings.mapUrl || ''}
                   onChange={(e) => setSettings({ ...settings, mapUrl: e.target.value })}
-                  placeholder="https://maps.google.com/?q=..."
+                  placeholder="https://www.google.com/maps/place/... or 5.5518, -0.3095"
                   className="w-full px-3.5 py-2 text-sm border border-[#29292E]/15 rounded-md"
                 />
+                <p className="mt-1 text-[11px] text-[#29292E]/55">
+                  Paste any Google Maps link, coordinates, or street/GPS address.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Google Maps Embed URL (interactive map &lt;iframe&gt; src)
+                  Interactive Map Embed URL / Link / GPS Coordinates
                 </label>
                 <input
                   type="text"
                   value={settings.mapEmbedUrl || ''}
                   onChange={(e) =>
-                    setSettings({ ...settings, mapEmbedUrl: extractEmbedSrc(e.target.value) })
+                    setSettings({ ...settings, mapEmbedUrl: extractMapIframeSrc(e.target.value) })
                   }
-                  placeholder="https://www.google.com/maps/embed?..."
+                  placeholder="https://www.google.com/maps/... or 5.5518, -0.3095"
                   className="w-full px-3.5 py-2 text-sm border border-[#29292E]/15 rounded-md"
                 />
                 <p className="mt-1 text-[11px] text-[#29292E]/55">
-                  Tip: You can paste either the embed URL or full Google Maps &lt;iframe&gt; code; we extract the link automatically.
+                  {isShortMapShareLink(settings.mapEmbedUrl)
+                    ? 'Note: Short share links (maps.app.goo.gl) work for Get Directions; for an exact pin on the map, paste the full google.com/maps/place/... URL or GPS coordinates (e.g. 5.5518125, -0.3095625).'
+                    : 'Supports Google Maps place URLs, iframe embed code, or GPS coordinates — automatically converted to an iframe-safe map.'}
                 </p>
               </div>
             </div>

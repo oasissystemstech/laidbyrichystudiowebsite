@@ -156,6 +156,184 @@ export function getSafeExternalUrl(raw?: string): string {
   return '';
 }
 
+export function extractMapIframeSrc(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const match = trimmed.match(/src=["']([^"']+)["']/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+export function isShortMapShareLink(raw?: string): boolean {
+  const val = extractMapIframeSrc(raw);
+  if (!val) return false;
+  try {
+    const parsed = new URL(val);
+    const host = parsed.hostname.toLowerCase();
+    return host === 'maps.app.goo.gl' || (host === 'goo.gl' && parsed.pathname.startsWith('/maps'));
+  } catch {
+    return false;
+  }
+}
+
+function extractPlaceAndCoordsFromGoogleMapsUrl(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return '';
+  if (/^(javascript|data|vbscript|ftp|file):/i.test(trimmed)) return '';
+
+  // Plain GPS coordinates (e.g. "5.5518125, -0.3095625") or street / GhanaPostGPS address
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    const isGoogleHost =
+      host === 'google.com' ||
+      host.endsWith('.google.com') ||
+      host.includes('google.');
+
+    if (!isGoogleHost) return '';
+
+    const placeMatch = parsed.pathname.match(/\/maps\/place\/([^/@]+)/i);
+    let placeName = '';
+    if (placeMatch?.[1]) {
+      try {
+        placeName = decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')).trim();
+      } catch {
+        placeName = placeMatch[1].replace(/\+/g, ' ').trim();
+      }
+    }
+
+    // Prefer exact pin coordinates (!3dLAT!4dLNG), fallback to viewport center (@LAT,LNG)
+    const exactMatch = trimmed.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+    const atMatch = parsed.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    const llParam = parsed.searchParams.get('ll') || parsed.searchParams.get('sll') || '';
+    const llMatch = llParam.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+
+    const coords = exactMatch
+      ? `${exactMatch[1]},${exactMatch[2]}`
+      : atMatch
+      ? `${atMatch[1]},${atMatch[2]}`
+      : llMatch
+      ? `${llMatch[1]},${llMatch[2]}`
+      : '';
+
+    const qParam = (
+      parsed.searchParams.get('q') ||
+      parsed.searchParams.get('query') ||
+      parsed.searchParams.get('destination') ||
+      ''
+    ).trim();
+
+    if (placeName && coords) return `${placeName}, ${coords}`;
+    if (coords) return coords;
+    if (qParam) return qParam;
+    if (placeName) return placeName;
+
+    const searchPathMatch = parsed.pathname.match(/\/maps\/search\/([^/@]+)/i);
+    if (searchPathMatch?.[1]) {
+      try {
+        return decodeURIComponent(searchPathMatch[1].replace(/\+/g, ' ')).trim();
+      } catch {
+        return searchPathMatch[1].replace(/\+/g, ' ').trim();
+      }
+    }
+  } catch {
+    return '';
+  }
+
+  return '';
+}
+
+function buildGoogleMapEmbedQueryUrl(query: string, zoom = 16): string {
+  const clean = query.trim();
+  if (!clean) return '';
+  return `https://www.google.com/maps?q=${encodeURIComponent(clean)}&z=${zoom}&output=embed`;
+}
+
+export function resolveGoogleMapsEmbedUrl(
+  rawEmbedUrl?: string,
+  rawMapUrl?: string,
+  fallbackLocation?: string
+): string {
+  const candidates = [extractMapIframeSrc(rawEmbedUrl), extractMapIframeSrc(rawMapUrl)].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (/^(javascript|data|vbscript|ftp|file):/i.test(candidate)) continue;
+
+    if (/^https?:\/\//i.test(candidate)) {
+      try {
+        const parsed = new URL(candidate);
+        const host = parsed.hostname.toLowerCase();
+        const isGoogle =
+          host === 'google.com' || host.endsWith('.google.com') || host.includes('google.');
+
+        // Official /maps/embed URL works directly in iframe
+        if (isGoogle && parsed.pathname.startsWith('/maps/embed')) {
+          return parsed.protocol === 'http:'
+            ? `https://${parsed.host}${parsed.pathname}${parsed.search}`
+            : candidate;
+        }
+
+        // output=embed works cleanly on www.google.com/maps
+        if (isGoogle && parsed.searchParams.get('output') === 'embed') {
+          return `https://www.google.com/maps${parsed.search}`;
+        }
+
+        // OpenStreetMap iframe export URL
+        if (host.endsWith('openstreetmap.org') && parsed.pathname.includes('embed')) {
+          return candidate;
+        }
+      } catch {
+        // Ignore parse error and attempt coordinate/place extraction below
+      }
+    }
+
+    const query = extractPlaceAndCoordsFromGoogleMapsUrl(candidate);
+    if (query) {
+      return buildGoogleMapEmbedQueryUrl(query, 16);
+    }
+  }
+
+  // If the admin supplied a short link (e.g. maps.app.goo.gl) that cannot be framed directly,
+  // still show the studio location on the interactive map using fallbackLocation.
+  if (candidates.length > 0 && fallbackLocation?.trim()) {
+    return buildGoogleMapEmbedQueryUrl(fallbackLocation, 15);
+  }
+
+  return '';
+}
+
+export function resolveDirectionsUrl(
+  rawMapUrl?: string,
+  rawEmbedUrl?: string,
+  fallbackLocation?: string
+): string {
+  const primary = extractMapIframeSrc(rawMapUrl);
+  if (primary && !/^(javascript|data|vbscript|ftp|file):/i.test(primary)) {
+    if (/^https?:\/\//i.test(primary)) return primary;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(primary)}`;
+  }
+
+  const secondary = extractMapIframeSrc(rawEmbedUrl);
+  if (secondary && !/^(javascript|data|vbscript|ftp|file):/i.test(secondary)) {
+    if (/^https?:\/\//i.test(secondary) && !secondary.includes('/maps/embed')) {
+      return secondary;
+    }
+    const query = extractPlaceAndCoordsFromGoogleMapsUrl(secondary);
+    if (query) {
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    }
+  }
+
+  if (fallbackLocation?.trim()) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackLocation.trim())}`;
+  }
+
+  return '';
+}
+
 export function formatBusinessHoursSummary(
   hours?: BusinessDayHours[]
 ): { label: string; value: string; isClosed: boolean }[] {

@@ -1183,8 +1183,6 @@ app.put('/api/admin/settings', requireAuth, (req: AuthedRequest, res) => {
     body.altLogoUrl,
     body.faviconUrl,
     body.ogImageUrl,
-    body.mapUrl,
-    body.mapEmbedUrl,
   ];
   for (const u of urlsToCheck) {
     if (u && !isSafeHttpUrl(u)) {
@@ -1192,9 +1190,11 @@ app.put('/api/admin/settings', requireAuth, (req: AuthedRequest, res) => {
       return;
     }
   }
-  if (body.mapEmbedUrl && !body.mapEmbedUrl.startsWith('https://')) {
-    res.status(400).json({ error: 'Google Maps Embed URL must begin with https://' });
-    return;
+  for (const mapField of [body.mapUrl, body.mapEmbedUrl]) {
+    if (mapField && /^(javascript|data|vbscript|ftp|file):/i.test(mapField.trim())) {
+      res.status(400).json({ error: 'Invalid Google Maps link or GPS address' });
+      return;
+    }
   }
   if (body.email && body.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) {
     res.status(400).json({ error: 'Please provide a valid business email address' });
