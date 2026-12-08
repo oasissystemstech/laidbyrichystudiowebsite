@@ -29,7 +29,8 @@ export function MediaPickerModal({
     setLoading(true);
     adminFetch<MediaAsset[]>('/api/admin/media', token)
       .then((list) => {
-        setAssets(list.filter((a) => !a.mimeType || a.mimeType.startsWith('image/')));
+        const safeList = Array.isArray(list) ? list : [];
+        setAssets(safeList.filter((a) => !a.mimeType || a.mimeType.startsWith('image/')));
         setError('');
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load media'))

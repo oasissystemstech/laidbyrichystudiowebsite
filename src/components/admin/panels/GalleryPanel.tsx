@@ -50,7 +50,7 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
     setLoading(true);
     try {
       const list = await adminFetch<GalleryImage[]>('/api/admin/gallery', token);
-      setImages(list);
+      setImages(Array.isArray(list) ? list : []);
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Failed to load gallery', true);
     } finally {

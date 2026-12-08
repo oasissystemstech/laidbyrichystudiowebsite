@@ -1820,34 +1820,39 @@ app.put('/api/admin/gallery/:id', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.delete('/api/admin/gallery/:id', requireAuth, async (req: AuthedRequest, res) => {
-  const id = Number(req.params.id);
-  const existing = db
-    .prepare('SELECT title, media_type, video_url, storage_provider, storage_path FROM gallery_images WHERE id = ?')
-    .get(id) as
-    | {
-        title: string;
-        media_type?: string;
-        video_url?: string;
-        storage_provider?: string;
-        storage_path?: string;
+  try {
+    const id = Number(req.params.id);
+    const existing = db
+      .prepare('SELECT title, media_type, video_url, storage_provider, storage_path FROM gallery_images WHERE id = ?')
+      .get(id) as
+      | {
+          title: string;
+          media_type?: string;
+          video_url?: string;
+          storage_provider?: string;
+          storage_path?: string;
+        }
+      | undefined;
+    db.prepare('DELETE FROM gallery_images WHERE id = ?').run(id);
+    if (existing?.media_type === 'video' && existing.video_url) {
+      const stillUsed = db
+        .prepare('SELECT id FROM gallery_images WHERE video_url = ? LIMIT 1')
+        .get(existing.video_url);
+      if (!stillUsed) {
+        await deleteMediaAsset(
+          existing.video_url,
+          existing.storage_provider,
+          existing.storage_path
+        );
+        db.prepare('DELETE FROM media_library WHERE url = ?').run(existing.video_url);
       }
-    | undefined;
-  db.prepare('DELETE FROM gallery_images WHERE id = ?').run(id);
-  if (existing?.media_type === 'video' && existing.video_url) {
-    const stillUsed = db
-      .prepare('SELECT id FROM gallery_images WHERE video_url = ? LIMIT 1')
-      .get(existing.video_url);
-    if (!stillUsed) {
-      await deleteMediaAsset(
-        existing.video_url,
-        existing.storage_provider,
-        existing.storage_path
-      );
-      db.prepare('DELETE FROM media_library WHERE url = ?').run(existing.video_url);
     }
+    logActivity(req.admin!.id, req.admin!.email, 'delete', 'gallery_image', id, `Deleted gallery item "${existing?.title || id}"`);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete gallery item failed:', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete gallery item' });
   }
-  logActivity(req.admin!.id, req.admin!.email, 'delete', 'gallery_image', id, `Deleted gallery item "${existing?.title || id}"`);
-  res.json({ ok: true });
 });
 
 app.post('/api/admin/gallery/reorder', requireAuth, (req: AuthedRequest, res) => {
@@ -1897,90 +1902,95 @@ app.get('/api/admin/media', requireAuth, (_req, res) => {
 });
 
 app.post('/api/admin/media/upload', requireAuth, async (req: AuthedRequest, res) => {
-  const { originalName, mimeType, dataBase64, bucket, altText } = req.body as {
-    originalName?: string;
-    mimeType?: string;
-    dataBase64?: string;
-    bucket?: MediaBucket;
-    altText?: string;
-  };
+  try {
+    const { originalName, mimeType, dataBase64, bucket, altText } = req.body as {
+      originalName?: string;
+      mimeType?: string;
+      dataBase64?: string;
+      bucket?: MediaBucket;
+      altText?: string;
+    };
 
-  const allowedMimes: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/jpg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-  };
+    const allowedMimes: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    };
 
-  const cleanMime = String(mimeType || '').toLowerCase();
-  const ext = allowedMimes[cleanMime];
-  if (!ext) {
-    res.status(400).json({ error: 'Unsupported file type. Upload JPG, JPEG, PNG, or WebP.' });
-    return;
+    const cleanMime = String(mimeType || '').toLowerCase();
+    const ext = allowedMimes[cleanMime];
+    if (!ext) {
+      res.status(400).json({ error: 'Unsupported file type. Upload JPG, JPEG, PNG, or WebP.' });
+      return;
+    }
+
+    const targetBucket: MediaBucket = ALLOWED_BUCKETS.includes(bucket as MediaBucket)
+      ? (bucket as MediaBucket)
+      : 'website';
+
+    const rawB64 = String(dataBase64 || '').replace(/^data:image\/[a-z+]+;base64,/, '');
+    if (!rawB64) {
+      res.status(400).json({ error: 'Image payload is empty' });
+      return;
+    }
+
+    const buffer = Buffer.from(rawB64, 'base64');
+    const maxBytes = 8 * 1024 * 1024;
+    if (buffer.length === 0 || buffer.length > maxBytes) {
+      res.status(400).json({ error: 'Image size must be between 1 byte and 8 MB' });
+      return;
+    }
+
+    const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8;
+    const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+    const isWebp =
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+    if ((ext === 'jpg' && !isJpeg) || (ext === 'png' && !isPng) || (ext === 'webp' && !isWebp)) {
+      res.status(400).json({ error: 'File contents do not match declared image format' });
+      return;
+    }
+
+    const stored = await saveMediaBuffer(buffer, ext, targetBucket, cleanMime);
+    const now = new Date().toISOString();
+    const safeOriginal = path.basename(String(originalName || stored.filename)).slice(0, 140);
+
+    const insert = db
+      .prepare(
+        `INSERT INTO media_library (filename, original_name, mime_type, size_bytes, bucket, url, alt_text, uploaded_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        stored.filename,
+        safeOriginal,
+        cleanMime,
+        buffer.length,
+        stored.bucket,
+        stored.publicUrl,
+        String(altText || safeOriginal),
+        req.admin!.email,
+        now
+      );
+
+    logActivity(req.admin!.id, req.admin!.email, 'upload', 'media_library', insert.lastInsertRowid, `Uploaded ${safeOriginal} (${stored.bucket})`);
+    res.status(201).json({
+      id: Number(insert.lastInsertRowid),
+      filename: stored.filename,
+      originalName: safeOriginal,
+      mimeType: cleanMime,
+      sizeBytes: buffer.length,
+      bucket: stored.bucket,
+      url: stored.publicUrl,
+      altText: String(altText || safeOriginal),
+      uploadedBy: req.admin!.email,
+      createdAt: now,
+    });
+  } catch (err) {
+    console.error('Image upload failed:', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Image upload failed' });
   }
-
-  const targetBucket: MediaBucket = ALLOWED_BUCKETS.includes(bucket as MediaBucket)
-    ? (bucket as MediaBucket)
-    : 'website';
-
-  const rawB64 = String(dataBase64 || '').replace(/^data:image\/[a-z+]+;base64,/, '');
-  if (!rawB64) {
-    res.status(400).json({ error: 'Image payload is empty' });
-    return;
-  }
-
-  const buffer = Buffer.from(rawB64, 'base64');
-  const maxBytes = 8 * 1024 * 1024;
-  if (buffer.length === 0 || buffer.length > maxBytes) {
-    res.status(400).json({ error: 'Image size must be between 1 byte and 8 MB' });
-    return;
-  }
-
-  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8;
-  const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
-  const isWebp =
-    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
-
-  if ((ext === 'jpg' && !isJpeg) || (ext === 'png' && !isPng) || (ext === 'webp' && !isWebp)) {
-    res.status(400).json({ error: 'File contents do not match declared image format' });
-    return;
-  }
-
-  const stored = await saveMediaBuffer(buffer, ext, targetBucket, cleanMime);
-  const now = new Date().toISOString();
-  const safeOriginal = path.basename(String(originalName || stored.filename)).slice(0, 140);
-
-  const insert = db
-    .prepare(
-      `INSERT INTO media_library (filename, original_name, mime_type, size_bytes, bucket, url, alt_text, uploaded_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      stored.filename,
-      safeOriginal,
-      cleanMime,
-      buffer.length,
-      stored.bucket,
-      stored.publicUrl,
-      String(altText || safeOriginal),
-      req.admin!.email,
-      now
-    );
-
-  logActivity(req.admin!.id, req.admin!.email, 'upload', 'media_library', insert.lastInsertRowid, `Uploaded ${safeOriginal} (${stored.bucket})`);
-  res.status(201).json({
-    id: Number(insert.lastInsertRowid),
-    filename: stored.filename,
-    originalName: safeOriginal,
-    mimeType: cleanMime,
-    sizeBytes: buffer.length,
-    bucket: stored.bucket,
-    url: stored.publicUrl,
-    altText: String(altText || safeOriginal),
-    uploadedBy: req.admin!.email,
-    createdAt: now,
-  });
 });
 
 app.post(
@@ -1991,109 +2001,119 @@ app.post(
     limit: '52mb',
   }),
   async (req: AuthedRequest, res) => {
-    const buffer = req.body;
-    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-      res.status(400).json({ error: 'Video file payload is empty' });
-      return;
-    }
-    const maxVideoBytes = 50 * 1024 * 1024;
-    if (buffer.length > maxVideoBytes) {
-      res.status(400).json({ error: 'Video file must be 50 MB or smaller' });
-      return;
-    }
-
-    const rawMime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    const rawNameHeader = decodeURIComponent(String(req.headers['x-file-name'] || 'studio-video.mp4'));
-    const safeOriginal = path.basename(rawNameHeader).slice(0, 140) || 'studio-video.mp4';
-    const extFromName = path.extname(safeOriginal).replace('.', '').toLowerCase();
-
-    const isFtyp = buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp';
-    const isWebm =
-      buffer.length >= 4 &&
-      buffer[0] === 0x1a &&
-      buffer[1] === 0x45 &&
-      buffer[2] === 0xdf &&
-      buffer[3] === 0xa3;
-
-    let ext = '';
-    let resolvedMime = rawMime;
-
-    if (isWebm && (rawMime === 'video/webm' || extFromName === 'webm' || rawMime === 'application/octet-stream')) {
-      ext = 'webm';
-      resolvedMime = 'video/webm';
-    } else if (isFtyp) {
-      if (rawMime === 'video/quicktime' || extFromName === 'mov') {
-        ext = 'mov';
-        resolvedMime = 'video/quicktime';
-      } else {
-        ext = 'mp4';
-        resolvedMime = 'video/mp4';
+    try {
+      const buffer = req.body;
+      if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+        res.status(400).json({ error: 'Video file payload is empty' });
+        return;
       }
-    } else {
-      res.status(400).json({ error: 'Unsupported or corrupted video file. Upload MP4, WebM, or MOV video.' });
-      return;
-    }
+      const maxVideoBytes = 50 * 1024 * 1024;
+      if (buffer.length > maxVideoBytes) {
+        res.status(400).json({ error: 'Video file must be 50 MB or smaller' });
+        return;
+      }
 
-    const bucketHeader = String(req.headers['x-bucket'] || 'gallery');
-    const stored = await saveMediaBuffer(buffer, ext, bucketHeader, resolvedMime);
-    const now = new Date().toISOString();
+      const rawMime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const rawNameHeader = decodeURIComponent(String(req.headers['x-file-name'] || 'studio-video.mp4'));
+      const safeOriginal = path.basename(rawNameHeader).slice(0, 140) || 'studio-video.mp4';
+      const extFromName = path.extname(safeOriginal).replace('.', '').toLowerCase();
 
-    const insert = db
-      .prepare(
-        `INSERT INTO media_library (filename, original_name, mime_type, size_bytes, bucket, url, alt_text, uploaded_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        stored.filename,
-        safeOriginal,
-        resolvedMime,
-        buffer.length,
-        stored.bucket,
-        stored.publicUrl,
-        safeOriginal.replace(/\.[^/.]+$/, ''),
+      const isFtyp = buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+      const isWebm =
+        buffer.length >= 4 &&
+        buffer[0] === 0x1a &&
+        buffer[1] === 0x45 &&
+        buffer[2] === 0xdf &&
+        buffer[3] === 0xa3;
+
+      let ext = '';
+      let resolvedMime = rawMime;
+
+      if (isWebm && (rawMime === 'video/webm' || extFromName === 'webm' || rawMime === 'application/octet-stream')) {
+        ext = 'webm';
+        resolvedMime = 'video/webm';
+      } else if (isFtyp) {
+        if (rawMime === 'video/quicktime' || extFromName === 'mov') {
+          ext = 'mov';
+          resolvedMime = 'video/quicktime';
+        } else {
+          ext = 'mp4';
+          resolvedMime = 'video/mp4';
+        }
+      } else {
+        res.status(400).json({ error: 'Unsupported or corrupted video file. Upload MP4, WebM, or MOV video.' });
+        return;
+      }
+
+      const bucketHeader = String(req.headers['x-bucket'] || 'gallery');
+      const stored = await saveMediaBuffer(buffer, ext, bucketHeader, resolvedMime);
+      const now = new Date().toISOString();
+
+      const insert = db
+        .prepare(
+          `INSERT INTO media_library (filename, original_name, mime_type, size_bytes, bucket, url, alt_text, uploaded_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          stored.filename,
+          safeOriginal,
+          resolvedMime,
+          buffer.length,
+          stored.bucket,
+          stored.publicUrl,
+          safeOriginal.replace(/\.[^/.]+$/, ''),
+          req.admin!.email,
+          now
+        );
+
+      logActivity(
+        req.admin!.id,
         req.admin!.email,
-        now
+        'upload',
+        'media_library',
+        insert.lastInsertRowid,
+        `Uploaded video ${safeOriginal} (${stored.bucket})`
       );
 
-    logActivity(
-      req.admin!.id,
-      req.admin!.email,
-      'upload',
-      'media_library',
-      insert.lastInsertRowid,
-      `Uploaded video ${safeOriginal} (${stored.bucket})`
-    );
-
-    res.status(201).json({
-      id: Number(insert.lastInsertRowid),
-      filename: stored.filename,
-      originalName: safeOriginal,
-      mimeType: resolvedMime,
-      sizeBytes: buffer.length,
-      bucket: stored.bucket,
-      url: stored.publicUrl,
-      storageProvider: stored.storageProvider,
-      storagePath: stored.storagePath,
-      altText: safeOriginal.replace(/\.[^/.]+$/, ''),
-      uploadedBy: req.admin!.email,
-      createdAt: now,
-    });
+      res.status(201).json({
+        id: Number(insert.lastInsertRowid),
+        filename: stored.filename,
+        originalName: safeOriginal,
+        mimeType: resolvedMime,
+        sizeBytes: buffer.length,
+        bucket: stored.bucket,
+        url: stored.publicUrl,
+        storageProvider: stored.storageProvider,
+        storagePath: stored.storagePath,
+        altText: safeOriginal.replace(/\.[^/.]+$/, ''),
+        uploadedBy: req.admin!.email,
+        createdAt: now,
+      });
+    } catch (err) {
+      console.error('Video upload failed:', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Video upload failed' });
+    }
   }
 );
 
 app.delete('/api/admin/media/:id', requireAuth, async (req: AuthedRequest, res) => {
-  const id = Number(req.params.id);
-  const row = db.prepare('SELECT * FROM media_library WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-  if (!row) {
-    res.status(404).json({ error: 'Media item not found' });
-    return;
-  }
+  try {
+    const id = Number(req.params.id);
+    const row = db.prepare('SELECT * FROM media_library WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Media item not found' });
+      return;
+    }
 
-  const url = String(row.url);
-  await deleteMediaAsset(url, 'local', `${String(row.bucket || '')}/${String(row.filename || '')}`);
-  db.prepare('DELETE FROM media_library WHERE id = ?').run(id);
-  logActivity(req.admin!.id, req.admin!.email, 'delete', 'media_library', id, `Deleted media asset "${String(row.original_name)}"`);
-  res.json({ ok: true });
+    const url = String(row.url);
+    await deleteMediaAsset(url, 'local', `${String(row.bucket || '')}/${String(row.filename || '')}`);
+    db.prepare('DELETE FROM media_library WHERE id = ?').run(id);
+    logActivity(req.admin!.id, req.admin!.email, 'delete', 'media_library', id, `Deleted media asset "${String(row.original_name)}"`);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete media asset failed:', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete media asset' });
+  }
 });
 
 // =========================================================================
@@ -2500,6 +2520,16 @@ app.get('/api/admin/activity-logs', requireAuth, (_req, res) => {
       createdAt: String(l.created_at),
     }))
   );
+});
+
+// Ensure Express API errors (e.g. PayloadTooLargeError, malformed JSON) always return JSON
+app.use('/api', (err: { status?: number; type?: string; message?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = typeof err?.status === 'number' ? err.status : 500;
+  const message =
+    err?.type === 'entity.too.large'
+      ? 'Uploaded file exceeds maximum allowed request size.'
+      : err?.message || 'Internal server error';
+  res.status(status).json({ error: message });
 });
 
 // =========================================================================

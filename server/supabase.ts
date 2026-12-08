@@ -17,7 +17,9 @@ const resolvedUrl = normalizeSupabaseUrl(
 const resolvedAnonKey = String(
   process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
 ).trim();
-const resolvedServiceRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const rawServiceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const resolvedServiceRoleKey =
+  rawServiceKey && !rawServiceKey.startsWith('MY_') ? rawServiceKey : '';
 
 export const supabaseAnon: SupabaseClient | null =
   resolvedUrl && resolvedAnonKey

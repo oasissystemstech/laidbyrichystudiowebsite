@@ -32,7 +32,7 @@ export function MediaLibraryPanel({ token, onNotify }: MediaLibraryPanelProps) {
     setLoading(true);
     try {
       const list = await adminFetch<MediaAsset[]>('/api/admin/media', token);
-      setAssets(list);
+      setAssets(Array.isArray(list) ? list : []);
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Failed to load media library', true);
     } finally {

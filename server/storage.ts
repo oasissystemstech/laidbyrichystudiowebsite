@@ -61,15 +61,19 @@ export async function saveMediaBuffer(
   const objectPath = `${bucket}/${filename}`;
 
   if (hasSupabaseServiceRole()) {
-    const uploaded = await uploadBufferToSupabaseStorage(buffer, objectPath, contentType);
-    if (uploaded) {
-      return {
-        filename,
-        bucket,
-        publicUrl: uploaded.publicUrl,
-        storageProvider: 'supabase',
-        storagePath: uploaded.storagePath,
-      };
+    try {
+      const uploaded = await uploadBufferToSupabaseStorage(buffer, objectPath, contentType);
+      if (uploaded) {
+        return {
+          filename,
+          bucket,
+          publicUrl: uploaded.publicUrl,
+          storageProvider: 'supabase',
+          storagePath: uploaded.storagePath,
+        };
+      }
+    } catch (err) {
+      console.warn('Supabase Storage upload unavailable, falling back to local disk:', err);
     }
   }
 

@@ -53,9 +53,21 @@ export async function adminFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
   const res = await fetch(path, { ...options, headers });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      res.ok
+        ? 'Unexpected response from Admin server. Please refresh and try again.'
+        : `Request failed (${res.status})`
+    );
+  }
+  const data = (await res.json().catch(() => null)) as ({ error?: string } & T) | null;
+  if (!res.ok || data === null) {
+    const errMsg =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : `Request failed (${res.status})`;
+    throw new Error(errMsg);
   }
   return data;
 }
