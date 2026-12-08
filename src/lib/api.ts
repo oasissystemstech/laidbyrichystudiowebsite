@@ -1,10 +1,17 @@
 import type { BusinessDayHours, PublicSitePayload, ServiceItem, SiteSettings } from '../types/cms';
 import { supabase } from './supabase';
+import {
+  fetchAdminPreviewViaSupabase,
+  isSupabaseBackendMode,
+  setSupabaseBackendMode,
+  supabaseAdminFetch,
+} from './supabaseAdmin';
 import { fetchPublicSiteWithClient } from './supabasePublic';
 
 export async function fetchPublicSite(): Promise<PublicSitePayload> {
   try {
     const res = await fetch('/api/public/site', {
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     const contentType = res.headers.get('content-type') || '';
@@ -30,16 +37,25 @@ export async function fetchPublicSite(): Promise<PublicSitePayload> {
 }
 
 export async function fetchAdminPreview(token: string): Promise<PublicSitePayload> {
+  if (isSupabaseBackendMode()) {
+    return fetchAdminPreviewViaSupabase();
+  }
   const res = await fetch('/api/admin/preview', {
+    cache: 'no-store',
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     },
   });
-  if (!res.ok) {
-    throw new Error('Unable to load preview content.');
+  const contentType = res.headers.get('content-type') || '';
+  if (res.ok && contentType.includes('application/json')) {
+    return res.json() as Promise<PublicSitePayload>;
   }
-  return res.json() as Promise<PublicSitePayload>;
+  if (supabase && !contentType.includes('application/json')) {
+    setSupabaseBackendMode(true);
+    return fetchAdminPreviewViaSupabase();
+  }
+  throw new Error('Unable to load preview content.');
 }
 
 export async function adminFetch<T>(
@@ -47,6 +63,10 @@ export async function adminFetch<T>(
   token: string,
   options: RequestInit = {}
 ): Promise<T> {
+  if (isSupabaseBackendMode() && path.startsWith('/api/admin/')) {
+    return supabaseAdminFetch<T>(path, options);
+  }
+
   const headers = new Headers(options.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
   if (options.body && !headers.has('Content-Type')) {
@@ -55,6 +75,10 @@ export async function adminFetch<T>(
   const res = await fetch(path, { ...options, headers });
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
+    if (supabase && path.startsWith('/api/admin/')) {
+      setSupabaseBackendMode(true);
+      return supabaseAdminFetch<T>(path, options);
+    }
     throw new Error(
       res.ok
         ? 'Unexpected response from Admin server. Please refresh and try again.'

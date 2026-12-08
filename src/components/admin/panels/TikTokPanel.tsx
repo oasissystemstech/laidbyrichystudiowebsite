@@ -90,26 +90,50 @@ export function TikTokPanel({ token, onNotify }: TikTokPanelProps) {
     }
     setFetchingOembed(true);
     try {
-      const res = await fetch(
-        `/api/tiktok/oembed?url=${encodeURIComponent(editing.videoUrl.trim())}`
-      );
-      const data = (await res.json()) as {
-        title?: string;
-        thumbnailUrl?: string;
-        videoId?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        onNotify(data.error || 'Could not retrieve TikTok metadata automatically.', true);
-        return;
+      const encodedUrl = encodeURIComponent(editing.videoUrl.trim());
+      const res = await fetch(`/api/tiktok/oembed?url=${encodedUrl}`);
+      const contentType = res.headers.get('content-type') || '';
+      let title: string | undefined;
+      let thumbnailUrl: string | undefined;
+      let videoId: string | undefined;
+
+      if (contentType.includes('application/json')) {
+        const data = (await res.json()) as {
+          title?: string;
+          thumbnailUrl?: string;
+          videoId?: string;
+          error?: string;
+        };
+        if (!res.ok) {
+          onNotify(data.error || 'Could not retrieve TikTok metadata automatically.', true);
+          return;
+        }
+        title = data.title;
+        thumbnailUrl = data.thumbnailUrl;
+        videoId = data.videoId;
+      } else {
+        const fallbackRes = await fetch(`https://www.tiktok.com/oembed?url=${encodedUrl}`);
+        if (!fallbackRes.ok) {
+          onNotify('Could not retrieve TikTok metadata automatically.', true);
+          return;
+        }
+        const data = (await fallbackRes.json()) as {
+          title?: string;
+          thumbnail_url?: string;
+          embed_product_id?: string;
+        };
+        title = data.title;
+        thumbnailUrl = data.thumbnail_url;
+        videoId = data.embed_product_id;
       }
+
       setEditing((prev) =>
         prev
           ? {
               ...prev,
-              title: prev.title || data.title || 'Laidby Richy Studio Reel',
-              thumbnailUrl: prev.thumbnailUrl || data.thumbnailUrl || '',
-              videoId: data.videoId || prev.videoId || '',
+              title: prev.title || title || 'Laidby Richy Studio Reel',
+              thumbnailUrl: prev.thumbnailUrl || thumbnailUrl || '',
+              videoId: videoId || prev.videoId || '',
             }
           : prev
       );

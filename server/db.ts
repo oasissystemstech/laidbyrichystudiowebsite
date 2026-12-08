@@ -11,6 +11,8 @@ const DB_PATH = path.join(DATA_DIR, 'laidby_richy.db');
 export const db = new DatabaseSync(DB_PATH);
 
 db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA synchronous = NORMAL;');
+db.exec('PRAGMA wal_autocheckpoint = 100;');
 db.exec('PRAGMA foreign_keys = ON;');
 
 db.exec(`
@@ -1218,5 +1220,76 @@ export function seedInitialContent(): void {
       'v2_3_gallery_contact_ceo_refinement',
       now
     );
+  }
+
+  reconcileUploadedMedia();
+}
+
+export function reconcileUploadedMedia(): void {
+  const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+  if (!fs.existsSync(uploadsRoot)) return;
+
+  const buckets = ['brand', 'website', 'services', 'gallery', 'training', 'thumbnails'] as const;
+  const mimeByExt: Record<string, string> = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+    '.m4v': 'video/mp4',
+  };
+
+  const existingUrls = new Set(
+    (db.prepare('SELECT url FROM media_library').all() as { url: string }[]).map((r) => r.url)
+  );
+  const insertMedia = db.prepare(
+    `INSERT INTO media_library (filename, original_name, mime_type, size_bytes, bucket, url, alt_text, uploaded_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'recovered', ?)`
+  );
+
+  for (const bucket of buckets) {
+    const dir = path.join(uploadsRoot, bucket);
+    if (!fs.existsSync(dir)) continue;
+
+    let entries: string[] = [];
+    try {
+      entries = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+
+    for (const filename of entries) {
+      if (filename.startsWith('.')) continue;
+      const ext = path.extname(filename).toLowerCase();
+      const mimeType = mimeByExt[ext];
+      if (!mimeType) continue;
+
+      const filePath = path.join(dir, filename);
+      let stat: fs.Stats;
+      try {
+        stat = fs.statSync(filePath);
+      } catch {
+        continue;
+      }
+      if (!stat.isFile() || stat.size <= 0) continue;
+
+      const publicUrl = `/uploads/${bucket}/${filename}`;
+      if (existingUrls.has(publicUrl)) continue;
+
+      const baseName = path.basename(filename, ext).replace(/[_-]+/g, ' ').slice(0, 120);
+      insertMedia.run(
+        filename,
+        filename,
+        mimeType,
+        stat.size,
+        bucket,
+        publicUrl,
+        baseName || 'Studio upload',
+        stat.mtime.toISOString()
+      );
+      existingUrls.add(publicUrl);
+    }
   }
 }

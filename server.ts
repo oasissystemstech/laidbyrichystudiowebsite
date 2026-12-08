@@ -12,7 +12,6 @@ import {
   saveMediaBuffer,
 } from './server/storage.ts';
 import {
-  fetchPublicSiteFromSupabase,
   getSupabaseHost,
   hasSupabaseServiceRole,
   isSupabaseConfigured,
@@ -57,6 +56,11 @@ app.use(express.json({ limit: '15mb' }));
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 
@@ -358,20 +362,8 @@ function mapTikTokRow(row: Record<string, unknown>): TikTokVideo {
 // PUBLIC API ROUTES (strictly published & enabled records only)
 // =========================================================================
 
-app.get('/api/public/site', async (_req, res) => {
+app.get('/api/public/site', (_req, res) => {
   try {
-    if (isSupabaseConfigured()) {
-      try {
-        const supabaseSite = await fetchPublicSiteFromSupabase();
-        if (supabaseSite) {
-          res.json(supabaseSite);
-          return;
-        }
-      } catch (sbErr) {
-        console.warn('Supabase public query unavailable, falling back to local DB:', sbErr);
-      }
-    }
-
     const settingsRow = db.prepare('SELECT * FROM site_settings WHERE id = 1').get() as Record<string, unknown>;
     const heroRows = db
       .prepare(
@@ -2559,7 +2551,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Laidby Richy Studio server running on http://localhost:${PORT}`);
     if (isSupabaseConfigured()) {
       console.log(
@@ -2569,6 +2561,32 @@ async function startServer() {
       );
     }
   });
+
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(() => {
+      try {
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+        db.close();
+      } catch {
+        // Ignore shutdown errors
+      }
+      process.exit(0);
+    });
+    setTimeout(() => {
+      try {
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch {
+        // Ignore
+      }
+      process.exit(0);
+    }, 2500).unref();
+  };
+
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer();

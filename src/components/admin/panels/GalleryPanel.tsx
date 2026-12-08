@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { adminFetch } from '../../../lib/api';
 import { optimizeImageFile } from '../../../lib/imageOptimizer';
+import {
+  isSupabaseBackendMode,
+  uploadGalleryVideoViaSupabase,
+} from '../../../lib/supabaseAdmin';
 import type { GalleryImage, GalleryMediaType, MediaAsset } from '../../../types/cms';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { MediaPickerModal } from '../MediaPickerModal';
@@ -41,6 +45,7 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
   const [adminFilter, setAdminFilter] = useState<'all' | GalleryMediaType>('all');
+  const [featureNewOnHome, setFeatureNewOnHome] = useState(true);
 
   const [editing, setEditing] = useState<Partial<GalleryImage> | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -66,6 +71,9 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
     if (file.size > 50 * 1024 * 1024) {
       throw new Error('Video file must be 50 MB or smaller.');
     }
+    if (isSupabaseBackendMode()) {
+      return uploadGalleryVideoViaSupabase(file, 'gallery');
+    }
     const res = await fetch('/api/admin/media/upload-video', {
       method: 'POST',
       headers: {
@@ -76,6 +84,10 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
       },
       body: file,
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return uploadGalleryVideoViaSupabase(file, 'gallery');
+    }
     const data = (await res.json().catch(() => ({}))) as { error?: string } & UploadedVideoResponse;
     if (!res.ok) {
       throw new Error(data.error || `Video upload failed (${res.status})`);
@@ -88,6 +100,7 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
     if (files.length === 0) return;
     setBusy(true);
     try {
+      const createdIds: number[] = [];
       for (let i = 0; i < files.length; i++) {
         setUploadProgress(`Uploading photo ${i + 1} of ${files.length}...`);
         const optimized = await optimizeImageFile(files[i]);
@@ -99,7 +112,7 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
             altText: files[i].name.replace(/\.[^/.]+$/, ''),
           }),
         });
-        await adminFetch('/api/admin/gallery', token, {
+        const created = await adminFetch<GalleryImage>('/api/admin/gallery', token, {
           method: 'POST',
           body: JSON.stringify({
             title: files[i].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' '),
@@ -107,14 +120,37 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
             category: 'Makeup',
             mediaType: 'image',
             imageUrl: media.url,
-            isFeatured: false,
-            showOnHome: false,
+            isFeatured: featureNewOnHome,
+            showOnHome: featureNewOnHome,
             isPublished: true,
           }),
         });
+        if (created?.id) createdIds.push(created.id);
       }
+
+      if (featureNewOnHome && createdIds.length > 0) {
+        const latest = await adminFetch<GalleryImage[]>('/api/admin/gallery', token);
+        const existingHomeIds = (Array.isArray(latest) ? latest : [])
+          .filter((g) => g.mediaType !== 'video' && g.showOnHome && !createdIds.includes(g.id))
+          .sort((a, b) => {
+            const ao = a.homeOrder > 0 ? a.homeOrder : 9999 + a.displayOrder;
+            const bo = b.homeOrder > 0 ? b.homeOrder : 9999 + b.displayOrder;
+            return ao - bo || a.displayOrder - b.displayOrder;
+          })
+          .map((g) => g.id);
+
+        await adminFetch('/api/admin/gallery/reorder-home', token, {
+          method: 'POST',
+          body: JSON.stringify({ orderedIds: [...createdIds, ...existingHomeIds] }),
+        });
+      }
+
       await loadGallery();
-      onNotify(`Uploaded ${files.length} photo${files.length > 1 ? 's' : ''} to Gallery.`);
+      onNotify(
+        featureNewOnHome
+          ? `Uploaded ${files.length} photo${files.length > 1 ? 's' : ''} to Gallery & Homepage Preview.`
+          : `Uploaded ${files.length} photo${files.length > 1 ? 's' : ''} to Gallery.`
+      );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Upload failed', true);
     } finally {
@@ -241,18 +277,43 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
     }
   };
 
+  const promoteToHomeTop = async (targetId: number, currentList: GalleryImage[] = images) => {
+    const otherHomeIds = currentList
+      .filter((g) => g.mediaType !== 'video' && g.showOnHome && g.id !== targetId)
+      .sort((a, b) => {
+        const ao = a.homeOrder > 0 ? a.homeOrder : 9999 + a.displayOrder;
+        const bo = b.homeOrder > 0 ? b.homeOrder : 9999 + b.displayOrder;
+        return ao - bo || a.displayOrder - b.displayOrder;
+      })
+      .map((g) => g.id);
+
+    await adminFetch('/api/admin/gallery/reorder-home', token, {
+      method: 'POST',
+      body: JSON.stringify({ orderedIds: [targetId, ...otherHomeIds] }),
+    });
+  };
+
   const toggleFlag = async (
     item: GalleryImage,
     field: 'isPublished' | 'isFeatured' | 'isPlaceholder' | 'showOnHome'
   ) => {
     setBusy(true);
     try {
+      const nextVal = !item[field];
       await adminFetch(`/api/admin/gallery/${item.id}`, token, {
         method: 'PUT',
-        body: JSON.stringify({ [field]: !item[field] }),
+        body: JSON.stringify({ [field]: nextVal }),
       });
+      if (field === 'showOnHome' && nextVal) {
+        const latest = await adminFetch<GalleryImage[]>('/api/admin/gallery', token);
+        await promoteToHomeTop(item.id, Array.isArray(latest) ? latest : images);
+      }
       await loadGallery();
-      onNotify(`Updated "${item.title}".`);
+      onNotify(
+        field === 'showOnHome' && nextVal
+          ? `Added "${item.title}" to Homepage slot #1.`
+          : `Updated "${item.title}".`
+      );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Update failed', true);
     } finally {
@@ -332,6 +393,16 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-[#29292E] bg-white border border-[#29292E]/15 rounded-md cursor-pointer">
+            <input
+              type="checkbox"
+              checked={featureNewOnHome}
+              onChange={(e) => setFeatureNewOnHome(e.target.checked)}
+              className="accent-[#F000A8] w-3.5 h-3.5"
+            />
+            <span>Feature on Homepage</span>
+          </label>
+
           <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#29292E] bg-[#F5F5F7] hover:bg-[#91D8F5]/40 rounded-md cursor-pointer transition-colors">
             <Upload className="w-3.5 h-3.5" />
             <span>{uploadProgress || 'Upload Photos'}</span>
@@ -455,7 +526,28 @@ export function GalleryPanel({ token, onNotify }: GalleryPanelProps) {
                 </div>
                 <div className="p-2 bg-white flex items-center justify-between gap-1">
                   <p className="text-[11px] font-medium text-[#29292E] truncate">{item.title}</p>
-                  <div className="flex items-center shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {idx >= 6 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await promoteToHomeTop(item.id);
+                            await loadGallery();
+                            onNotify(`Moved "${item.title}" into Homepage slot #1.`);
+                          } catch (err: unknown) {
+                            onNotify(err instanceof Error ? err.message : 'Reorder failed', true);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#F000A8] text-white rounded hover:bg-[#29292E]"
+                      >
+                        Top
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={idx === 0 || busy}
