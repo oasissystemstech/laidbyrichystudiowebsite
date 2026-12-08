@@ -175,14 +175,28 @@ export function isShortMapShareLink(raw?: string): boolean {
   }
 }
 
-function extractPlaceAndCoordsFromGoogleMapsUrl(rawInput: string): string {
-  const trimmed = rawInput.trim();
-  if (!trimmed) return '';
-  if (/^(javascript|data|vbscript|ftp|file):/i.test(trimmed)) return '';
+interface ParsedMapTarget {
+  cid?: string;
+  lat?: string;
+  lng?: string;
+  placeName?: string;
+  query?: string;
+}
 
-  // Plain GPS coordinates (e.g. "5.5518125, -0.3095625") or street / GhanaPostGPS address
+function parseGoogleMapsTarget(rawInput: string): ParsedMapTarget | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript|ftp|file):/i.test(trimmed)) return null;
+
+  // Plain GPS coordinates like "5.5518125, -0.3095625"
+  const plainCoords = trimmed.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+  if (plainCoords) {
+    return { lat: plainCoords[1], lng: plainCoords[2] };
+  }
+
+  // Plain street / GhanaPostGPS address text (no http scheme)
   if (!/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
+    return { query: trimmed };
   }
 
   try {
@@ -193,7 +207,36 @@ function extractPlaceAndCoordsFromGoogleMapsUrl(rawInput: string): string {
       host.endsWith('.google.com') ||
       host.includes('google.');
 
-    if (!isGoogleHost) return '';
+    if (!isGoogleHost) return null;
+
+    // Decode path & full URL safely for CID / coordinate matching
+    const decodedFull = (() => {
+      try {
+        return decodeURIComponent(trimmed);
+      } catch {
+        return trimmed;
+      }
+    })();
+
+    const cidMatch = decodedFull.match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i);
+    const exactMatch = decodedFull.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+    const atMatch = parsed.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    const llParam = parsed.searchParams.get('ll') || parsed.searchParams.get('sll') || '';
+    const llMatch = llParam.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+
+    const qParam = (
+      parsed.searchParams.get('q') ||
+      parsed.searchParams.get('query') ||
+      parsed.searchParams.get('destination') ||
+      ''
+    ).trim();
+
+    // Check if qParam is pure coordinates or ends with ", lat,lng"
+    const qPureCoords = qParam.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+    const qTrailingCoords = qParam.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+
+    const lat = exactMatch?.[1] || atMatch?.[1] || llMatch?.[1] || qPureCoords?.[1] || qTrailingCoords?.[1];
+    const lng = exactMatch?.[2] || atMatch?.[2] || llMatch?.[2] || qPureCoords?.[2] || qTrailingCoords?.[2];
 
     const placeMatch = parsed.pathname.match(/\/maps\/place\/([^/@]+)/i);
     let placeName = '';
@@ -203,44 +246,57 @@ function extractPlaceAndCoordsFromGoogleMapsUrl(rawInput: string): string {
       } catch {
         placeName = placeMatch[1].replace(/\+/g, ' ').trim();
       }
-    }
-
-    // Prefer exact pin coordinates (!3dLAT!4dLNG), fallback to viewport center (@LAT,LNG)
-    const exactMatch = trimmed.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
-    const atMatch = parsed.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-    const llParam = parsed.searchParams.get('ll') || parsed.searchParams.get('sll') || '';
-    const llMatch = llParam.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
-
-    const coords = exactMatch
-      ? `${exactMatch[1]},${exactMatch[2]}`
-      : atMatch
-      ? `${atMatch[1]},${atMatch[2]}`
-      : llMatch
-      ? `${llMatch[1]},${llMatch[2]}`
-      : '';
-
-    const qParam = (
-      parsed.searchParams.get('q') ||
-      parsed.searchParams.get('query') ||
-      parsed.searchParams.get('destination') ||
-      ''
-    ).trim();
-
-    if (placeName && coords) return `${placeName}, ${coords}`;
-    if (coords) return coords;
-    if (qParam) return qParam;
-    if (placeName) return placeName;
-
-    const searchPathMatch = parsed.pathname.match(/\/maps\/search\/([^/@]+)/i);
-    if (searchPathMatch?.[1]) {
-      try {
-        return decodeURIComponent(searchPathMatch[1].replace(/\+/g, ' ')).trim();
-      } catch {
-        return searchPathMatch[1].replace(/\+/g, ' ').trim();
+      // Ignore DMS coordinate pseudo-names like 5°33'06.5"N...
+      if (/^\d+°/.test(placeName)) {
+        placeName = '';
       }
     }
+
+    const searchPathMatch = parsed.pathname.match(/\/maps\/search\/([^/@]+)/i);
+    let searchPath = '';
+    if (searchPathMatch?.[1]) {
+      try {
+        searchPath = decodeURIComponent(searchPathMatch[1].replace(/\+/g, ' ')).trim();
+      } catch {
+        searchPath = searchPathMatch[1].replace(/\+/g, ' ').trim();
+      }
+    }
+
+    return {
+      cid: cidMatch?.[1],
+      lat,
+      lng,
+      placeName: placeName || undefined,
+      query: qParam || searchPath || undefined,
+    };
   } catch {
-    return '';
+    return null;
+  }
+}
+
+function buildPinnedEmbedFromTarget(target: ParsedMapTarget): string {
+  // 1. Exact Google Business / Place CID + coordinates -> official Google Place pin card
+  if (target.cid && target.lat && target.lng) {
+    const label = target.placeName || 'Pinned Location';
+    return (
+      `https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2000.0` +
+      `!2d${target.lng}!3d${target.lat}` +
+      `!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1` +
+      `!3m3!1m2!1s${encodeURIComponent(target.cid)}` +
+      `!2s${encodeURIComponent(label)}` +
+      `!5e0!3m2!1sen!2s!4v1700000000000!5m2!1sen!2s`
+    );
+  }
+
+  // 2. Exact GPS coordinates -> pure lat,lng query drops an exact red pin at zoom 17
+  if (target.lat && target.lng) {
+    return `https://www.google.com/maps?q=${target.lat},${target.lng}&z=17&output=embed`;
+  }
+
+  // 3. Place name or search query / street / GhanaPostGPS address
+  const q = target.query || target.placeName;
+  if (q) {
+    return `https://www.google.com/maps?q=${encodeURIComponent(q)}&z=16&output=embed`;
   }
 
   return '';
@@ -259,6 +315,7 @@ export function resolveGoogleMapsEmbedUrl(
 ): string {
   const candidates = [extractMapIframeSrc(rawEmbedUrl), extractMapIframeSrc(rawMapUrl)].filter(Boolean);
 
+  // First pass: look for any official /maps/embed URL or Google Place CID + exact coords
   for (const candidate of candidates) {
     if (/^(javascript|data|vbscript|ftp|file):/i.test(candidate)) continue;
 
@@ -269,35 +326,51 @@ export function resolveGoogleMapsEmbedUrl(
         const isGoogle =
           host === 'google.com' || host.endsWith('.google.com') || host.includes('google.');
 
-        // Official /maps/embed URL works directly in iframe
         if (isGoogle && parsed.pathname.startsWith('/maps/embed')) {
           return parsed.protocol === 'http:'
             ? `https://${parsed.host}${parsed.pathname}${parsed.search}`
             : candidate;
         }
-
-        // output=embed works cleanly on www.google.com/maps
-        if (isGoogle && parsed.searchParams.get('output') === 'embed') {
-          return `https://www.google.com/maps${parsed.search}`;
-        }
-
-        // OpenStreetMap iframe export URL
         if (host.endsWith('openstreetmap.org') && parsed.pathname.includes('embed')) {
           return candidate;
         }
       } catch {
-        // Ignore parse error and attempt coordinate/place extraction below
+        // Ignore parse error
       }
     }
 
-    const query = extractPlaceAndCoordsFromGoogleMapsUrl(candidate);
-    if (query) {
-      return buildGoogleMapEmbedQueryUrl(query, 16);
+    const parsedTarget = parseGoogleMapsTarget(candidate);
+    if (parsedTarget?.cid && parsedTarget.lat && parsedTarget.lng) {
+      return buildPinnedEmbedFromTarget(parsedTarget);
     }
   }
 
-  // If the admin supplied a short link (e.g. maps.app.goo.gl) that cannot be framed directly,
-  // still show the studio location on the interactive map using fallbackLocation.
+  // Second pass: resolve exact coordinates or clean query (avoiding mixed "Name, lat,lng" text)
+  for (const candidate of candidates) {
+    if (/^(javascript|data|vbscript|ftp|file):/i.test(candidate)) continue;
+
+    const parsedTarget = parseGoogleMapsTarget(candidate);
+    if (parsedTarget) {
+      const built = buildPinnedEmbedFromTarget(parsedTarget);
+      if (built) return built;
+    }
+
+    if (/^https?:\/\//i.test(candidate)) {
+      try {
+        const parsed = new URL(candidate);
+        const host = parsed.hostname.toLowerCase();
+        const isGoogle =
+          host === 'google.com' || host.endsWith('.google.com') || host.includes('google.');
+        if (isGoogle && parsed.searchParams.get('output') === 'embed') {
+          return `https://www.google.com/maps${parsed.search}`;
+        }
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  // Fallback for short share links (maps.app.goo.gl) that have no inline coordinates
   if (candidates.length > 0 && fallbackLocation?.trim()) {
     return buildGoogleMapEmbedQueryUrl(fallbackLocation, 15);
   }
@@ -321,7 +394,11 @@ export function resolveDirectionsUrl(
     if (/^https?:\/\//i.test(secondary) && !secondary.includes('/maps/embed')) {
       return secondary;
     }
-    const query = extractPlaceAndCoordsFromGoogleMapsUrl(secondary);
+    const parsedTarget = parseGoogleMapsTarget(secondary);
+    const query =
+      parsedTarget?.lat && parsedTarget?.lng
+        ? `${parsedTarget.lat},${parsedTarget.lng}`
+        : parsedTarget?.query || parsedTarget?.placeName;
     if (query) {
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     }

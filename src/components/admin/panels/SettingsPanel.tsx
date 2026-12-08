@@ -298,6 +298,31 @@ export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
                 </p>
               </div>
             </div>
+            {(() => {
+              const previewEmbed = resolveGoogleMapsEmbedUrl(
+                settings.mapEmbedUrl,
+                settings.mapUrl,
+                settings.location
+              );
+              if (!previewEmbed) return null;
+              return (
+                <div className="pt-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#29292E]/65 mb-2">
+                    Live Map Pin Preview
+                  </p>
+                  <div className="h-56 w-full rounded-lg overflow-hidden border border-[#29292E]/15 bg-[#F5F5F7]">
+                    <iframe
+                      key={previewEmbed}
+                      src={previewEmbed}
+                      title="Admin Studio Location Map Preview"
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                      className="w-full h-full border-0"
+                    />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
