@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -11,6 +11,8 @@ interface HeroSectionProps {
   slides: HeroSlide[];
   settings: SiteSettings;
 }
+
+const HERO_ROTATION_INTERVAL_MS = 5500;
 
 export function HeroSection({ page, slides, settings }: HeroSectionProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -43,7 +45,9 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
         ];
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [manualResetTick, setManualResetTick] = useState(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (activeIndex >= effectiveSlides.length) {
@@ -51,13 +55,25 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
     }
   }, [effectiveSlides.length, activeIndex]);
 
+  // Preload all active hero slide images so mobile transitions never stall over cellular networks
   useEffect(() => {
-    if (effectiveSlides.length <= 1 || paused || prefersReducedMotion) return;
+    if (effectiveSlides.length <= 1) return;
+    effectiveSlides.forEach((slide) => {
+      if (slide.imageUrl?.trim()) {
+        const img = new Image();
+        img.referrerPolicy = 'no-referrer';
+        img.src = slide.imageUrl;
+      }
+    });
+  }, [effectiveSlides]);
+
+  useEffect(() => {
+    if (effectiveSlides.length <= 1 || hoverPaused) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % effectiveSlides.length);
-    }, 7000);
+    }, HERO_ROTATION_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [effectiveSlides.length, paused, prefersReducedMotion]);
+  }, [effectiveSlides.length, hoverPaused, manualResetTick]);
 
   const current = effectiveSlides[activeIndex] || effectiveSlides[0];
 
@@ -82,20 +98,52 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
   const isExternalSecondary = secondaryHref.startsWith('http');
 
   const goPrev = () => {
-    setPaused(true);
+    setManualResetTick((t) => t + 1);
     setActiveIndex((prev) => (prev - 1 + effectiveSlides.length) % effectiveSlides.length);
   };
 
   const goNext = () => {
-    setPaused(true);
+    setManualResetTick((t) => t + 1);
     setActiveIndex((prev) => (prev + 1) % effectiveSlides.length);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (effectiveSlides.length <= 1 || e.touches.length !== 1) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || effectiveSlides.length <= 1 || e.changedTouches.length === 0) {
+      touchStartRef.current = null;
+      return;
+    }
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) {
+        goNext();
+      } else {
+        goPrev();
+      }
+    }
   };
 
   return (
     <section
       id="home"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setHoverPaused(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') setHoverPaused(false);
+      }}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       className="relative bg-[#19191E] text-white overflow-hidden"
     >
       {/* Subtle ambient background depth using brand Hot Pink & Light Blue */}
@@ -110,14 +158,14 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
 
       {/* Mobile Portrait Top Composition (independently optimised for small screens) */}
       <div className="lg:hidden relative h-[340px] sm:h-[420px] w-full overflow-hidden bg-[#29292E]">
-        <AnimatePresence mode="wait">
+        <AnimatePresence initial={false}>
           <motion.div
-            key={`mobile-img-${current.id}-${current.imageUrl}`}
-            initial={prefersReducedMotion ? false : { opacity: 0.4, scale: 1.04 }}
+            key={`mobile-img-${current.id}-${activeIndex}`}
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 1.03 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0.4 }}
-            transition={{ duration: 0.7, ease: 'easeOut' }}
-            className="w-full h-full"
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.65, ease: 'easeOut' }}
+            className="absolute inset-0 w-full h-full"
           >
             <SafeImage
               src={current.imageUrl}
@@ -129,20 +177,20 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
         </AnimatePresence>
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#19191E] via-[#19191E]/30 to-transparent"
+          className="absolute inset-0 z-[1] bg-gradient-to-t from-[#19191E] via-[#19191E]/30 to-transparent"
         />
       </div>
 
       {/* Desktop Right-Side Editorial Portrait with Seamless Left Fade */}
       <div className="hidden lg:block absolute inset-y-0 right-0 w-[56%] overflow-hidden">
-        <AnimatePresence mode="wait">
+        <AnimatePresence initial={false}>
           <motion.div
-            key={`desktop-img-${current.id}-${current.imageUrl}`}
-            initial={prefersReducedMotion ? false : { opacity: 0, scale: 1.05 }}
+            key={`desktop-img-${current.id}-${activeIndex}`}
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 1.04 }}
             animate={{ opacity: 1, scale: 1.01 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.85, ease: 'easeOut' }}
-            className="w-full h-full"
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.75, ease: 'easeOut' }}
+            className="absolute inset-0 w-full h-full"
           >
             <SafeImage
               src={current.imageUrl}
@@ -154,24 +202,24 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
         </AnimatePresence>
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#19191E] via-[#19191E]/55 to-transparent"
+          className="absolute inset-0 z-[1] bg-gradient-to-r from-[#19191E] via-[#19191E]/55 to-transparent"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#19191E] to-transparent"
+          className="absolute inset-x-0 bottom-0 z-[1] h-28 bg-gradient-to-t from-[#19191E] to-transparent"
         />
       </div>
 
       {/* Foreground Left Editorial Typography & CTAs */}
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-14 lg:py-24 xl:py-28">
         <div className="max-w-xl xl:max-w-2xl">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={`hero-copy-${current.id}`}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              key={`hero-copy-${current.id}-${activeIndex}`}
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.45, ease: 'easeOut' }}
+              exit={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.35, ease: 'easeOut' }}
             >
               {current.eyebrow && (
                 <p className="text-xs font-semibold tracking-[0.22em] text-[#91D8F5] uppercase mb-5">
@@ -269,7 +317,7 @@ export function HeroSection({ page, slides, settings }: HeroSectionProps) {
                       key={slide.id || idx}
                       type="button"
                       onClick={() => {
-                        setPaused(true);
+                        setManualResetTick((t) => t + 1);
                         setActiveIndex(idx);
                       }}
                       aria-label={`Show slide ${idx + 1}`}
