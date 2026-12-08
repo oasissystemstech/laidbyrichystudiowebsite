@@ -7,7 +7,8 @@ import {
   resolveDirectionsUrl,
   resolveGoogleMapsEmbedUrl,
 } from '../../../lib/api';
-import type { BusinessDayHours, NavLinkItem, SiteSettings } from '../../../types/cms';
+import { resolveSocialShareMetadata } from '../../../lib/socialMeta';
+import type { BusinessDayHours, HeroSlide, NavLinkItem, SiteSettings } from '../../../types/cms';
 import { MediaPickerModal } from '../MediaPickerModal';
 
 const DEFAULT_HOURS_PRESET: BusinessDayHours[] = [
@@ -27,6 +28,7 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [heroSlides, setHeroSlides] = useState<HeroSlide[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<
@@ -39,8 +41,14 @@ export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
 
   useEffect(() => {
     setLoading(true);
-    adminFetch<SiteSettings>('/api/admin/settings', token)
-      .then((data) => setSettings(data))
+    Promise.all([
+      adminFetch<SiteSettings>('/api/admin/settings', token),
+      adminFetch<HeroSlide[]>('/api/admin/hero-slides', token).catch(() => [] as HeroSlide[]),
+    ])
+      .then(([data, slides]) => {
+        setSettings(data);
+        setHeroSlides(Array.isArray(slides) ? slides : []);
+      })
       .catch((err: unknown) =>
         onNotify(err instanceof Error ? err.message : 'Failed to load settings', true)
       )
@@ -558,6 +566,32 @@ export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
                     <ImageIcon className="w-3.5 h-3.5" />
                   </button>
                 </div>
+                {key === 'ogImageUrl' && heroSlides.filter((s) => s.imageUrl).length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-[#29292E]/60">Use Hero Slide:</span>
+                    {heroSlides
+                      .filter((s) => Boolean(s.imageUrl?.trim()))
+                      .map((slide, idx) => {
+                        const active = settings.ogImageUrl === slide.imageUrl;
+                        return (
+                          <button
+                            key={slide.id}
+                            type="button"
+                            onClick={() =>
+                              setSettings({ ...settings, ogImageUrl: slide.imageUrl })
+                            }
+                            className={`px-2 py-1 text-[11px] font-semibold rounded border transition-colors ${
+                              active
+                                ? 'border-[#F000A8] bg-[#F000A8]/10 text-[#F000A8]'
+                                : 'border-[#29292E]/15 bg-[#F5F5F7] text-[#29292E]/75 hover:border-[#F000A8]'
+                            }`}
+                          >
+                            Slide {idx + 1}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -649,6 +683,45 @@ export function SettingsPanel({ token, onNotify }: SettingsPanelProps) {
               />
             </div>
           </div>
+
+          {(() => {
+            const origin = typeof window !== 'undefined' ? window.location.origin : '';
+            const preview = resolveSocialShareMetadata({
+              settings,
+              heroSlides,
+              origin,
+              pathname: '/',
+            });
+            return (
+              <div className="pt-3 border-t border-[#29292E]/10">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#29292E]/65 mb-2">
+                  Shared Link Card Preview (WhatsApp, iMessage &amp; Social)
+                </p>
+                <div className="max-w-md border border-[#29292E]/15 rounded-lg overflow-hidden bg-[#F5F5F7]/60">
+                  {preview.imageUrl && (
+                    <div className="h-44 w-full bg-[#19191E] overflow-hidden">
+                      <img
+                        src={preview.imageUrl}
+                        alt={preview.imageAlt}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                  )}
+                  <div className="p-3.5 bg-white space-y-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#29292E]/50 truncate">
+                      {origin.replace(/^https?:\/\//, '') || 'laidbyrichystudio.com'}
+                    </p>
+                    <p className="text-sm font-semibold text-[#29292E] leading-snug">
+                      {preview.title}
+                    </p>
+                    <p className="text-xs text-[#29292E]/70 line-clamp-2 leading-relaxed">
+                      {preview.description}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Navigation Menu & Global CTA */}

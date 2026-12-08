@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { fetchAdminPreview, fetchPublicSite, resolveCtaHref } from '../lib/api';
+import { resolveShareMetaFromPayload } from '../lib/socialMeta';
 import { useAuth } from '../context/AuthContext';
 import type { PageSection, PublicSitePayload } from '../types/cms';
 import { PublicHeader } from '../components/public/PublicHeader';
@@ -95,30 +96,49 @@ export function PublicWebsite({ view, previewMode = false }: PublicWebsiteProps)
 
   useEffect(() => {
     if (!data) return;
-    const pageLookupSlug = view === 'service-detail' ? 'services' : view === 'not-found' ? 'home' : view;
-    const matchedPage = data.pages.find((p) => p.slug === pageLookupSlug);
+    const targetPath = view === 'not-found' ? '/' : location.pathname;
+    const shareMeta = resolveShareMetaFromPayload(data, window.location.origin, targetPath);
 
-    let computedTitle =
-      matchedPage?.seoTitle?.trim() || data.settings.siteTitle || data.settings.businessName;
-    let computedDesc =
-      matchedPage?.seoDescription?.trim() || data.settings.metaDescription || data.settings.description;
+    const resolvedTitle =
+      view === 'not-found'
+        ? `Page Not Found | ${data.settings.businessName}`
+        : shareMeta.title;
 
-    if (view === 'service-detail') {
-      const slugPart = location.pathname.split('/services/')[1] || '';
-      const svc = data.services.find((s) => s.slug === slugPart);
-      if (svc) {
-        computedTitle = `${svc.name} | ${data.settings.businessName}`;
-        computedDesc = svc.description || computedDesc;
+    document.title = resolvedTitle;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      if (!content) return;
+      let el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
       }
-    } else if (view === 'not-found') {
-      computedTitle = `Page Not Found | ${data.settings.businessName}`;
-    }
+      el.setAttribute('content', content);
+    };
 
-    document.title = computedTitle;
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc && computedDesc) {
-      metaDesc.setAttribute('content', computedDesc);
+    upsertMeta('name', 'description', shareMeta.description);
+    upsertMeta('property', 'og:type', shareMeta.type);
+    upsertMeta('property', 'og:site_name', shareMeta.siteName);
+    upsertMeta('property', 'og:url', shareMeta.canonicalUrl);
+    upsertMeta('property', 'og:title', resolvedTitle);
+    upsertMeta('property', 'og:description', shareMeta.description);
+    upsertMeta('property', 'og:image', shareMeta.imageUrl);
+    upsertMeta('property', 'og:image:secure_url', shareMeta.imageUrl);
+    upsertMeta('property', 'og:image:alt', shareMeta.imageAlt);
+    upsertMeta('name', 'twitter:card', 'summary_large_image');
+    upsertMeta('name', 'twitter:title', resolvedTitle);
+    upsertMeta('name', 'twitter:description', shareMeta.description);
+    upsertMeta('name', 'twitter:image', shareMeta.imageUrl);
+    upsertMeta('name', 'twitter:image:alt', shareMeta.imageAlt);
+
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
     }
+    canonical.setAttribute('href', shareMeta.canonicalUrl);
   }, [data, view, location.pathname]);
 
   if (loading) {

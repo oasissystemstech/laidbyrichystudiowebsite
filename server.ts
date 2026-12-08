@@ -12,10 +12,16 @@ import {
   saveMediaBuffer,
 } from './server/storage.ts';
 import {
+  fetchPublicSiteFromSupabase,
   getSupabaseHost,
   hasSupabaseServiceRole,
   isSupabaseConfigured,
 } from './server/supabase.ts';
+import {
+  injectSocialMetaIntoHtml,
+  isLegacyDefaultOgImage,
+  resolveShareMetaFromPayload,
+} from './src/lib/socialMeta.ts';
 import {
   hashPassword,
   isSafeHttpUrl,
@@ -38,6 +44,7 @@ import type {
   PageDraftContent,
   PageExtras,
   PageSection,
+  PublicSitePayload,
   ServiceCategory,
   ServiceItem,
   SiteSettings,
@@ -362,120 +369,190 @@ function mapTikTokRow(row: Record<string, unknown>): TikTokVideo {
 // PUBLIC API ROUTES (strictly published & enabled records only)
 // =========================================================================
 
+function getLocalPublicSitePayload(): PublicSitePayload {
+  const settingsRow = db.prepare('SELECT * FROM site_settings WHERE id = 1').get() as Record<string, unknown>;
+  const heroRows = db
+    .prepare(
+      `SELECT * FROM hero_slides
+       WHERE is_enabled = 1 AND is_published = 1
+       ORDER BY is_default DESC, display_order ASC, id ASC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const pagesRows = db
+    .prepare(
+      `SELECT * FROM pages
+       WHERE is_enabled = 1 AND status = 'published'
+       ORDER BY display_order ASC, id ASC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const categoriesRows = db
+    .prepare(
+      `SELECT * FROM service_categories
+       WHERE is_enabled = 1
+       ORDER BY display_order ASC, id ASC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const servicesRows = db
+    .prepare(
+      `SELECT s.*, c.name AS category_name
+       FROM services s
+       INNER JOIN service_categories c ON s.category_id = c.id
+       WHERE c.is_enabled = 1 AND s.is_enabled = 1 AND s.is_published = 1
+       ORDER BY s.display_order ASC, s.id ASC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const trendingRows = db
+    .prepare(
+      `SELECT * FROM trending_styles
+       WHERE is_published = 1
+       ORDER BY is_featured DESC, display_order ASC, id DESC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const ceoRow = db.prepare('SELECT * FROM ceo_profile WHERE id = 1').get() as Record<string, unknown> | undefined;
+  const mappedCeo = ceoRow ? mapCeoRow(ceoRow) : null;
+  // Publicly display CEO profile ONLY when enabled, published, and administrator supplied a name
+  const publicCeo =
+    mappedCeo &&
+    mappedCeo.isEnabled &&
+    mappedCeo.isPublished &&
+    mappedCeo.fullName.trim().length > 0
+      ? mappedCeo
+      : null;
+
+  const galleryRows = db
+    .prepare(
+      `SELECT * FROM gallery_images
+       WHERE is_published = 1
+       ORDER BY display_order ASC, id DESC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const trainingRows = db
+    .prepare(
+      `SELECT * FROM training_programs
+       WHERE is_published = 1
+       ORDER BY display_order ASC, id ASC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const videoRows = db
+    .prepare(
+      `SELECT * FROM tiktok_videos
+       WHERE is_published = 1
+       ORDER BY is_featured DESC, display_order ASC, id DESC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const publicServices = servicesRows.map((row) => {
+    const mapped = mapServiceRow(row);
+    if (!mapped.showPrice) {
+      mapped.price = '';
+    }
+    return mapped;
+  });
+
+  const publicPages = pagesRows.map((row) => {
+    const p = mapPageRow(row);
+    p.draftContent = null;
+    p.hasUnpublishedDraft = false;
+    return p;
+  });
+
+  const publicSlides = heroRows.map((row) => {
+    const s = mapHeroSlideRow(row);
+    s.draftContent = null;
+    s.hasUnpublishedDraft = false;
+    return s;
+  });
+
+  return {
+    settings: mapSettingsRow(settingsRow),
+    heroSlides: publicSlides,
+    pages: publicPages,
+    categories: categoriesRows.map(mapCategoryRow),
+    services: publicServices,
+    trendingStyles: trendingRows.map(mapTrendingRow),
+    ceoProfile: publicCeo,
+    gallery: galleryRows.map(mapGalleryRow),
+    trainingPrograms: trainingRows.map(mapTrainingRow),
+    tiktokVideos: videoRows.map(mapTikTokRow),
+  };
+}
+
+let cachedSupabaseSocialPayload: { payload: PublicSitePayload; fetchedAt: number } | null = null;
+
+async function getSocialPayloadForHtml(): Promise<PublicSitePayload> {
+  const localPayload = getLocalPublicSitePayload();
+  const localHeroImg = localPayload.heroSlides?.[0]?.imageUrl || '';
+  const localHasCustomMedia =
+    !isLegacyDefaultOgImage(localPayload.settings.ogImageUrl) ||
+    (Boolean(localHeroImg) && !isLegacyDefaultOgImage(localHeroImg));
+
+  if (localHasCustomMedia || !isSupabaseConfigured()) {
+    return localPayload;
+  }
+
+  const now = Date.now();
+  if (cachedSupabaseSocialPayload && now - cachedSupabaseSocialPayload.fetchedAt < 20_000) {
+    return cachedSupabaseSocialPayload.payload;
+  }
+
+  try {
+    const supaPayload = await Promise.race([
+      fetchPublicSiteFromSupabase(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+    ]);
+    if (supaPayload && (supaPayload.heroSlides?.length > 0 || supaPayload.settings)) {
+      cachedSupabaseSocialPayload = { payload: supaPayload, fetchedAt: now };
+      return supaPayload;
+    }
+  } catch {
+    // Fall back to local payload cleanly
+  }
+
+  return localPayload;
+}
+
+function resolveRequestOrigin(req: express.Request): string {
+  const hostHeader = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+    .split(',')[0]
+    .trim();
+  if (hostHeader) {
+    return `${forwardedProto || 'https'}://${hostHeader}`;
+  }
+  return String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
+}
+
+function isSpaHtmlRoute(req: express.Request): boolean {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const p = req.path;
+  if (
+    p.startsWith('/api/') ||
+    p.startsWith('/uploads/') ||
+    p.startsWith('/assets/') ||
+    p.startsWith('/src/') ||
+    p.startsWith('/@') ||
+    p.startsWith('/node_modules/')
+  ) {
+    return false;
+  }
+  if (/\.[a-z0-9]{1,8}$/i.test(p) && !p.endsWith('.html')) {
+    return false;
+  }
+  return true;
+}
+
 app.get('/api/public/site', (_req, res) => {
   try {
-    const settingsRow = db.prepare('SELECT * FROM site_settings WHERE id = 1').get() as Record<string, unknown>;
-    const heroRows = db
-      .prepare(
-        `SELECT * FROM hero_slides
-         WHERE is_enabled = 1 AND is_published = 1
-         ORDER BY is_default DESC, display_order ASC, id ASC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const pagesRows = db
-      .prepare(
-        `SELECT * FROM pages
-         WHERE is_enabled = 1 AND status = 'published'
-         ORDER BY display_order ASC, id ASC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const categoriesRows = db
-      .prepare(
-        `SELECT * FROM service_categories
-         WHERE is_enabled = 1
-         ORDER BY display_order ASC, id ASC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const servicesRows = db
-      .prepare(
-        `SELECT s.*, c.name AS category_name
-         FROM services s
-         INNER JOIN service_categories c ON s.category_id = c.id
-         WHERE c.is_enabled = 1 AND s.is_enabled = 1 AND s.is_published = 1
-         ORDER BY s.display_order ASC, s.id ASC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const trendingRows = db
-      .prepare(
-        `SELECT * FROM trending_styles
-         WHERE is_published = 1
-         ORDER BY is_featured DESC, display_order ASC, id DESC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const ceoRow = db.prepare('SELECT * FROM ceo_profile WHERE id = 1').get() as Record<string, unknown> | undefined;
-    const mappedCeo = ceoRow ? mapCeoRow(ceoRow) : null;
-    // Publicly display CEO profile ONLY when enabled, published, and administrator supplied a name
-    const publicCeo =
-      mappedCeo &&
-      mappedCeo.isEnabled &&
-      mappedCeo.isPublished &&
-      mappedCeo.fullName.trim().length > 0
-        ? mappedCeo
-        : null;
-
-    const galleryRows = db
-      .prepare(
-        `SELECT * FROM gallery_images
-         WHERE is_published = 1
-         ORDER BY display_order ASC, id DESC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const trainingRows = db
-      .prepare(
-        `SELECT * FROM training_programs
-         WHERE is_published = 1
-         ORDER BY display_order ASC, id ASC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const videoRows = db
-      .prepare(
-        `SELECT * FROM tiktok_videos
-         WHERE is_published = 1
-         ORDER BY is_featured DESC, display_order ASC, id DESC`
-      )
-      .all() as Record<string, unknown>[];
-
-    const publicServices = servicesRows.map((row) => {
-      const mapped = mapServiceRow(row);
-      if (!mapped.showPrice) {
-        mapped.price = '';
-      }
-      return mapped;
-    });
-
-    const publicPages = pagesRows.map((row) => {
-      const p = mapPageRow(row);
-      p.draftContent = null;
-      p.hasUnpublishedDraft = false;
-      return p;
-    });
-
-    const publicSlides = heroRows.map((row) => {
-      const s = mapHeroSlideRow(row);
-      s.draftContent = null;
-      s.hasUnpublishedDraft = false;
-      return s;
-    });
-
-    res.json({
-      settings: mapSettingsRow(settingsRow),
-      heroSlides: publicSlides,
-      pages: publicPages,
-      categories: categoriesRows.map(mapCategoryRow),
-      services: publicServices,
-      trendingStyles: trendingRows.map(mapTrendingRow),
-      ceoProfile: publicCeo,
-      gallery: galleryRows.map(mapGalleryRow),
-      trainingPrograms: trainingRows.map(mapTrainingRow),
-      tiktokVideos: videoRows.map(mapTikTokRow),
-    });
+    res.json(getLocalPublicSitePayload());
   } catch (err) {
     console.error('Failed to load public site:', err);
     res.status(500).json({ error: 'Unable to load website content' });
@@ -2538,16 +2615,43 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    const rootHtmlPath = path.resolve(process.cwd(), 'index.html');
+    app.use(async (req, res, next) => {
+      if (!isSpaHtmlRoute(req)) {
+        next();
+        return;
+      }
+      try {
+        const template = fs.readFileSync(rootHtmlPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        const payload = await getSocialPayloadForHtml();
+        const meta = resolveShareMetaFromPayload(payload, resolveRequestOrigin(req), req.path);
+        const finalHtml = injectSocialMetaIntoHtml(transformed, meta);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(finalHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (req, res, next) => {
+    const distHtmlPath = path.join(distDir, 'index.html');
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
         next();
         return;
       }
-      res.sendFile(path.join(distDir, 'index.html'));
+      try {
+        const template = fs.readFileSync(distHtmlPath, 'utf-8');
+        const payload = await getSocialPayloadForHtml();
+        const meta = resolveShareMetaFromPayload(payload, resolveRequestOrigin(req), req.path);
+        const finalHtml = injectSocialMetaIntoHtml(template, meta);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(finalHtml);
+      } catch {
+        res.sendFile(distHtmlPath);
+      }
     });
   }
 
